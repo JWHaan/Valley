@@ -24,9 +24,9 @@ protocol GroupBackend: AnyObject, Sendable {
     func insertComment(_ comment: GroupComment) async throws
     /// Replaces the stored translations of a comment that went out without them.
     func updateCommentTranslations(id: UUID, translations: [String: String]) async throws
-    func translate(text: String, sourceLang: AppLang, targetLangs: [AppLang]) async throws -> [String: String]
-    /// Same Edge Function, but the source can be any BCP-47 language ("es", "fr", "ko"…), e.g. a
-    /// plan someone shared in a language this app doesn't otherwise support.
+    /// The single translate call (the `translate` Edge Function). The source can be any BCP-47
+    /// language ("en", "es", "ko"…), e.g. a plan someone shared in a language this app doesn't
+    /// otherwise support. Call it only through `TranslationService`.
     func translate(text: String, sourceTag: String, targetLangs: [AppLang]) async throws -> [String: String]
     /// Streams live changes. Call `cancel()` on the returned token when the view goes away.
     /// `onSubscribed` fires when the channel joins, and again each time it rejoins after a
@@ -195,10 +195,6 @@ final class SupabaseService: GroupBackend {
             .update(Patch(translations: translations), returning: .minimal)
             .eq("id", value: id)
             .execute()
-    }
-
-    func translate(text: String, sourceLang: AppLang, targetLangs: [AppLang]) async throws -> [String: String] {
-        try await translate(text: text, sourceTag: sourceLang.rawValue, targetLangs: targetLangs)
     }
 
     func translate(text: String, sourceTag: String, targetLangs: [AppLang]) async throws -> [String: String] {
@@ -404,12 +400,8 @@ final class LocalDemoBackend: GroupBackend, @unchecked Sendable {
         }
     }
 
-    func translate(text: String, sourceLang: AppLang, targetLangs: [AppLang]) async throws -> [String: String] {
-        [:] // No LLM offline; readers see the original text.
-    }
-
     func translate(text: String, sourceTag: String, targetLangs: [AppLang]) async throws -> [String: String] {
-        [:]
+        [:] // No LLM offline; readers see the original text.
     }
 
     func subscribeToGroup(

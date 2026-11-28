@@ -67,6 +67,8 @@ struct OnboardingView: View {
         }
         .listStyle(.insetGrouped)
         .safeAreaInset(edge: .bottom) { continueBar }
+        // The app's `.tint(.primary)` is white in Dark, which would hide the white step numbers.
+        .tint(ValleyTheme.accent)
     }
 
     // MARK: Continue

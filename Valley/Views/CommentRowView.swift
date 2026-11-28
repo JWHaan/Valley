@@ -20,8 +20,9 @@ struct CommentRowView: View {
 
     @State private var showsOriginal = false
     @State private var showVerse = false
-    /// On-device translation into the reader's first language, when the stored one is missing.
-    @State private var deviceTranslation: String?
+    /// On-device translation, with the reader language it was made for, when the stored one is missing.
+    /// Kept with its language because the view can outlive a persona switch (Group Talk stays pushed).
+    @State private var deviceTranslation: (lang: AppLang, text: String)?
     @State private var isTranslatingOnDevice = false
 
     /// The tagged verse, when the stored string is one the parser understands.
@@ -29,27 +30,22 @@ struct CommentRowView: View {
         comment.verseRef.flatMap { PassageRef(verseRefString: $0) }
     }
 
-    /// The language the comment is really written in. The stored tag can be wrong (a post is
-    /// tagged from the author's own languages only, so Sarah's "我爱耶稣" was saved as English).
-    private var sourceLang: AppLang { Self.actualLanguage(of: comment.text, tagged: comment.lang) }
-
-    /// Every comment from someone else that isn't in the reader's first language gets translated.
-    private var needsTranslation: Bool { !isMine && sourceLang != readerLang }
-
-    /// Saved translation from the server, trusted only when the stored tag was right.
-    private var storedTranslation: String? {
-        guard comment.lang == sourceLang,
-              let text = comment.translations[readerLang.rawValue],
-              !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
-        return text
+    /// Its real language, whether it needs translating for this reader, and the saved server
+    /// translation. The precedence between that and the phone's is on `TranslationService.incoming`.
+    private var incoming: TranslationService.IncomingText {
+        TranslationService.incoming(text: comment.text, tagged: comment.lang, translations: comment.translations,
+                                    isMine: isMine, reader: readerLang)
     }
 
     var body: some View {
+        let incoming = self.incoming
         // Your own words are always shown as you wrote them, never machine-translated back to you.
-        let translated = needsTranslation ? (storedTranslation ?? deviceTranslation) : nil
+        // A phone translation already on screen wins, so the text never swaps under the reader.
+        let phone = deviceTranslation.flatMap { $0.lang == readerLang ? $0.text : nil }
+        let translated = incoming.needsTranslation ? (phone ?? incoming.stored) : nil
         let display = (text: translated ?? comment.text, isTranslated: translated != nil)
         // A comment in another language that has no translation yet (e.g. translate is down).
-        let isUntranslatedForeign = needsTranslation && translated == nil
+        let isUntranslatedForeign = incoming.needsTranslation && translated == nil
 
         HStack(alignment: .top, spacing: 10) {
             avatar
@@ -104,7 +100,7 @@ struct CommentRowView: View {
                     Button {
                         withAnimation(.spring(duration: 0.3)) { showsOriginal.toggle() }
                     } label: {
-                        let source = PlanStrings.t(.translatedFrom, readerLang, sourceLang.displayName)
+                        let source = PlanStrings.t(.translatedFrom, readerLang, incoming.source.displayName)
                         let toggle = Text(PlanStrings.t(showsOriginal ? .hideOriginal : .viewOriginal, readerLang))
                             .foregroundStyle(Color.accentColor)
                         Text("\(source) · \(toggle)")
@@ -113,7 +109,7 @@ struct CommentRowView: View {
                     .foregroundStyle(.secondary)
                     .buttonStyle(.plain)
                 } else if isUntranslatedForeign {
-                    Text(PlanStrings.t(.writtenIn, readerLang, sourceLang.displayName))
+                    Text(PlanStrings.t(.writtenIn, readerLang, incoming.source.displayName))
                         .font(.caption)
                         .foregroundStyle(.secondary)
 
@@ -156,26 +152,19 @@ struct CommentRowView: View {
         }
         // No saved translation (e.g. the server translator is down, or the tag was wrong):
         // translate on the phone, like plans do.
-        .task(id: "\(comment.id)|\(readerLang.rawValue)|\(storedTranslation == nil)") {
-            guard needsTranslation, storedTranslation == nil, deviceTranslation == nil else { return }
+        .task(id: "\(comment.id)|\(readerLang.rawValue)|\(incoming.stored == nil)") {
+            let start = incoming
+            let lang = readerLang
+            guard start.needsTranslation, start.stored == nil, deviceTranslation?.lang != lang else { return }
             isTranslatingOnDevice = true
-            let out = await translator.translate([comment.text], from: sourceLang.translationLanguage, to: readerLang)
+            let out = await translator.translate([comment.text], from: start.source.translationLanguage, to: lang)
             isTranslatingOnDevice = false
-            if let text = out.first ?? nil, !text.isEmpty { deviceTranslation = text }
+            // The task id changes when a server translation lands or the reader language changes, so a
+            // cancelled task means its result is stale: show the server one, not a second version.
+            // (`incoming` here would read the comment as it was when the task started.)
+            guard !Task.isCancelled else { return }
+            if let text = out.first ?? nil, !text.isEmpty { deviceTranslation = (lang, text) }
         }
-    }
-
-    /// Script beats the stored tag: Han characters are Chinese, Tamil script is Tamil. Latin text
-    /// tagged as Chinese or Tamil is checked between English and Malay.
-    static func actualLanguage(of text: String, tagged: AppLang) -> AppLang {
-        let scalars = text.unicodeScalars
-        if scalars.contains(where: { (0x4E00...0x9FFF).contains($0.value) || (0x3400...0x4DBF).contains($0.value) }) {
-            return .zhHans
-        }
-        if scalars.contains(where: { (0x0B80...0x0BFF).contains($0.value) }) { return .ta }
-        guard tagged == .zhHans || tagged == .ta else { return tagged }
-        let detected = ContentTranslator.detectLanguage(text)?.languageCode?.identifier
-        return detected == "ms" || detected == "id" ? .ms : .en
     }
 
     private func verseChip(_ verse: String) -> some View {

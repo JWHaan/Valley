@@ -8,8 +8,11 @@ import YouVersionPlatform
 // horizontally scrolling row of rounded tiles — the six YouVersion highlight colours, Copy and
 // Share — plus one extra tile in the same style: Peek (the verse in your heart language).
 //
-// Sizes, colours, the six highlight hexes and the checkmark image are taken from the SDK
+// Sizes, colours and the checkmark image are taken from the SDK
 // (YouVersionPlatformReader/Components/BibleReaderDrawer.swift and ReaderThemes.swift).
+// The highlight palette is Valley's HighlightColor, and highlights are read and written through
+// LibraryStore, so they match the verse sheet, You > Highlights and the standard reader.
+// Copy / Share text comes from the parent, built with VerseShareText (same as VerseActionSheet).
 
 struct VerseActionDrawer: View {
     let selection: Set<BibleReference>
@@ -17,18 +20,19 @@ struct VerseActionDrawer: View {
     /// Peek tile: "Peek in 简体中文", or nil to hide it.
     let peekTitle: String?
     let isPeekOpen: Bool
-    let share: (url: URL, title: String)?
+    /// What Copy writes and Share sends; nil while the verse text is still loading.
+    let copyText: String?
+    let shareText: String?
     let onPeek: () -> Void
     let onCopy: () -> Void
-    let onAddColor: (String) -> Void
-    let onRemoveColor: (String) -> Void
-    /// Opens Valley's full verse sheet (Translate, Compare, Note, Save, Pray, Listen).
+    /// Called after a highlight colour is added or removed (the parent clears the selection).
+    let onHighlightChanged: () -> Void
+    /// Opens Valley's full verse sheet (Translate, Compare, Image, Note, Save, Pray).
     var onMore: (() -> Void)? = nil
 
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(LibraryStore.self) private var library
 
-    /// YouVersion's highlight palette, in its order.
-    static let highlightHexes = ["ffec5b", "b4ffc1", "bbf4ff", "ffdca7", "ffcff8", "dfdcff"]
     private let buttonHeight: CGFloat = 55
     private let darkModeHighlightOpacity = 0.2
 
@@ -54,12 +58,11 @@ struct VerseActionDrawer: View {
                              action: onPeek)
                     }
                     highlightColorButtons
-                    tile(imageName: "square.on.square", text: InlinePeekStrings.t(.copy, uiLang), action: onCopy)
-                    if let share {
-                        ShareLink(item: share.url, message: Text(share.title)) {
-                            tileLabel(imageName: "square.and.arrow.up", text: InlinePeekStrings.t(.share, uiLang))
-                        }
-                    }
+                    tile(imageName: "square.on.square", text: VerseActionStrings.t(.copy, uiLang), action: onCopy)
+                        .disabled(copyText == nil)
+                        .opacity(copyText == nil ? 0.5 : 1)
+                        .accessibilityValue(copyText == nil ? ShellStrings.t(.loading, uiLang) : "")
+                    shareTile
                     if let onMore {
                         tile(imageName: "ellipsis.circle", text: InlinePeekStrings.t(.more, uiLang), action: onMore)
                     }
@@ -74,26 +77,43 @@ struct VerseActionDrawer: View {
 
     // MARK: Highlight colours
 
+    private func color(of ref: BibleReference) -> HighlightColor? {
+        library.highlightColor(for: PassageRef(ref), versionId: ref.versionId)
+    }
+
+    /// Like the SDK: colours on any selected verse can be removed; colours not on every selected
+    /// verse can be added (to all of them).
     private var highlightColorButtons: some View {
-        let used = ReaderHighlights.colors(on: selection)
-        let toRemove = Self.highlightHexes.filter { used.contains($0) }
-            + used.filter { !Self.highlightHexes.contains($0) }.sorted()
-        let toAdd = Self.highlightHexes.filter { !ReaderHighlights.allHave(color: $0, selection) }
+        let used = Set(selection.compactMap(color(of:)))
+        let toRemove = HighlightColor.allCases.filter(used.contains)
+        let toAdd = HighlightColor.allCases.filter { c in !selection.allSatisfy { color(of: $0) == c } }
         return HStack {
-            ForEach(toRemove, id: \.self) { hex in
-                Button { onRemoveColor(hex) } label: {
-                    circle(Color(hex: hex))
+            ForEach(toRemove, id: \.self) { highlight in
+                Button {
+                    for ref in selection where color(of: ref) == highlight {
+                        library.setHighlight(PassageRef(ref), versionId: ref.versionId, color: nil)
+                    }
+                    onHighlightChanged()
+                } label: {
+                    circle(highlight.trayFill)
                         .overlay(
                             Image("highlight_checkmark", bundle: .YouVersionUIBundle)
                                 .renderingMode(.template)
                                 .foregroundStyle(isDark ? Color.white : Color(hex: "#121212"))
                         )
                 }
-                .accessibilityLabel(InlinePeekStrings.t(.removeHighlight, uiLang))
+                .accessibilityLabel(VerseActionStrings.t(.removeHighlight, uiLang) + ", "
+                                    + LibraryActionStrings.t(highlight.trayNameKey, uiLang))
             }
-            ForEach(toAdd, id: \.self) { hex in
-                Button { onAddColor(hex) } label: { circle(Color(hex: hex)) }
-                    .accessibilityLabel(InlinePeekStrings.t(.highlight, uiLang))
+            ForEach(toAdd, id: \.self) { highlight in
+                Button {
+                    for ref in selection {
+                        library.setHighlight(PassageRef(ref), versionId: ref.versionId, color: highlight)
+                    }
+                    onHighlightChanged()
+                } label: { circle(highlight.trayFill) }
+                    .accessibilityLabel(LibraryActionStrings.t(highlight.trayNameKey, uiLang))
+                    .accessibilityHint(VerseActionStrings.t(.highlight, uiLang))
             }
         }
         .padding(.horizontal)
@@ -113,6 +133,20 @@ struct VerseActionDrawer: View {
 
     // MARK: Tiles
 
+    @ViewBuilder private var shareTile: some View {
+        let title = VerseActionStrings.t(.share, uiLang)
+        if let shareText {
+            ShareLink(item: shareText) {
+                tileLabel(imageName: "square.and.arrow.up", text: title)
+            }
+        } else {
+            Button {} label: { tileLabel(imageName: "square.and.arrow.up", text: title) }
+                .disabled(true)
+                .opacity(0.5)
+                .accessibilityValue(ShellStrings.t(.loading, uiLang))
+        }
+    }
+
     private func tile(imageName: String, text: String, action: @escaping () -> Void) -> some View {
         Button(action: action) { tileLabel(imageName: imageName, text: text) }
     }
@@ -129,115 +163,5 @@ struct VerseActionDrawer: View {
         .background(RoundedRectangle(cornerRadius: 12).fill(surfaceTertiary))
         .foregroundStyle(textPrimary)
         .font(YouVersionFonts.labelMedium)
-    }
-}
-
-// MARK: - Highlights
-
-/// Reads and writes verse highlights through the YouVersion SDK, so BibleTextView draws them.
-///
-/// - Signed in to YouVersion with the "highlights" permission: goes through the SDK's highlight
-///   store, which saves them to the person's YouVersion account (like the standard reader).
-/// - Otherwise: written straight into the SDK's on-screen highlight cache (no doomed server
-///   retries) and remembered on this phone, so they survive restarting the app.
-@MainActor
-enum ReaderHighlights {
-    private static let storeKey = "bridgeword.localHighlights.v1"
-
-    private struct Stored: Codable, Hashable {
-        let versionId: Int
-        let bookId: String
-        let chapter: Int
-        let verse: Int
-        let color: String
-    }
-
-    static var syncsToYouVersion: Bool {
-        YouVersionAPI.isSignedIn && YouVersionAPI.hasPermission("highlights")
-    }
-
-    /// Lowercased hex colours (no "#") on any of the selected verses.
-    static func colors(on selection: Set<BibleReference>) -> [String] {
-        Array(Set(selection.flatMap { BibleHighlightsViewModel.shared.highlights(for: $0) }.map { normalize($0.color) }))
-    }
-
-    static func allHave(color hex: String, _ selection: Set<BibleReference>) -> Bool {
-        !selection.isEmpty && selection.allSatisfy { ref in
-            BibleHighlightsViewModel.shared.highlights(for: ref).contains { normalize($0.color) == normalize(hex) }
-        }
-    }
-
-    static func add(_ hex: String, to selection: Set<BibleReference>) {
-        let color = Color(hex: hex).hexString ?? hex
-        let refs = Array(selection)
-        if syncsToYouVersion {
-            BibleHighlightsViewModel.shared.addHighlights(references: refs, color: color)
-        } else {
-            BibleHighlightsCache.shared.removeHighlights(refs)
-            BibleHighlightsCache.shared.addHighlights(refs.map { BibleHighlight(single($0), color: color) })
-            var stored = load().filter { s in !refs.contains { matches(s, $0) } }
-            stored += refs.map { Stored(versionId: $0.versionId, bookId: $0.bookId, chapter: $0.chapter,
-                                        verse: $0.verseStart ?? 1, color: color) }
-            save(stored)
-        }
-    }
-
-    /// Like the SDK: removes the highlight from each selected verse that has this colour.
-    static func remove(_ hex: String, from selection: Set<BibleReference>) {
-        let refs = selection.filter { ref in
-            BibleHighlightsViewModel.shared.highlights(for: ref).contains { normalize($0.color) == normalize(hex) }
-        }.map(single)
-        guard !refs.isEmpty else { return }
-        if syncsToYouVersion {
-            BibleHighlightsViewModel.shared.removeHighlights(references: refs)
-        } else {
-            BibleHighlightsCache.shared.removeHighlights(refs)
-            save(load().filter { s in !refs.contains { matches(s, $0) } })
-        }
-    }
-
-    /// Call when a chapter opens: fetch account highlights, or restore this phone's saved ones.
-    static func prepare(versionId: Int, bookId: String, chapter: Int) {
-        let chapterRef = BibleReference(versionId: versionId, bookId: bookId, chapter: chapter)
-        if syncsToYouVersion {
-            BibleHighlightsViewModel.shared.ensureHighlightsForChapterLoaded(chapterRef)
-            return
-        }
-        let mine = load().filter { $0.versionId == versionId && $0.bookId == bookId && $0.chapter == chapter }
-        let missing = mine.filter { s in
-            let ref = BibleReference(versionId: s.versionId, bookId: s.bookId, chapter: s.chapter, verse: s.verse)
-            return BibleHighlightsCache.shared.highlights(overlapping: ref).isEmpty
-        }
-        guard !missing.isEmpty else { return }
-        BibleHighlightsCache.shared.addHighlights(missing.map {
-            BibleHighlight(BibleReference(versionId: $0.versionId, bookId: $0.bookId, chapter: $0.chapter, verse: $0.verse),
-                           color: $0.color)
-        })
-    }
-
-    // MARK: Helpers
-
-    private static func single(_ ref: BibleReference) -> BibleReference {
-        BibleReference(versionId: ref.versionId, bookId: ref.bookId, chapter: ref.chapter, verse: ref.verseStart ?? 1)
-    }
-
-    private static func matches(_ stored: Stored, _ ref: BibleReference) -> Bool {
-        stored.versionId == ref.versionId && stored.bookId == ref.bookId
-            && stored.chapter == ref.chapter && stored.verse == (ref.verseStart ?? 1)
-    }
-
-    private static func normalize(_ hex: String) -> String {
-        hex.trimmingCharacters(in: CharacterSet.alphanumerics.inverted).lowercased()
-    }
-
-    private static func load() -> [Stored] {
-        guard let data = UserDefaults.standard.data(forKey: storeKey) else { return [] }
-        return (try? JSONDecoder().decode([Stored].self, from: data)) ?? []
-    }
-
-    private static func save(_ stored: [Stored]) {
-        if let data = try? JSONEncoder().encode(stored) {
-            UserDefaults.standard.set(data, forKey: storeKey)
-        }
     }
 }

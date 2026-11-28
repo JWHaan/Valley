@@ -162,15 +162,6 @@ struct GroupComment: Codable, Identifiable, Hashable, Sendable {
         translations = (try? c.decodeIfPresent([String: String].self, forKey: .translations)) ?? [:]
         createdAt = (try? c.decode(Date.self, forKey: .createdAt)) ?? .now
     }
-
-    /// Text to show a reader whose primary language is `lang`, plus whether it was translated.
-    func displayText(for reader: AppLang) -> (text: String, isTranslated: Bool) {
-        if lang == reader { return (text, false) }
-        if let translated = translations[reader.rawValue], !translated.isEmpty {
-            return (translated, true)
-        }
-        return (text, false)
-    }
 }
 
 // MARK: - Fixed seed IDs

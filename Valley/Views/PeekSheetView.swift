@@ -7,8 +7,8 @@
 //  The same verse in the reader's other language, from a licensed version, without
 //  touching the reader behind it.
 //
-//  - PeekContent (PLAN 2.9) is the reusable body. VerseTranslatePane embeds it below the
-//    selected verse for a `.licensed` target; PeekSheetView wraps it in its own sheet.
+//  - PeekContent (PLAN 2.9) is the body. VerseTranslatePane embeds it below the
+//    selected verse for a `.licensed` target.
 //  - Header: localized reference + version abbreviation, e.g. "罗马书 8:28 · CSBS"
 //  - Body: heart-language verse (large), primary-language verse (small, below), each with
 //    its own VersePlaceholder (loading, "Still working…", failed + Try again, not permitted)
@@ -21,51 +21,6 @@
 import SwiftUI
 import UIKit
 import YouVersionPlatform
-
-// MARK: - PeekSheetView (thin wrapper, unchanged init)
-
-struct PeekSheetView: View {
-    /// The verse that was tapped in the reader.
-    let ref: PassageRef
-
-    @Environment(LanguageProfileStore.self) private var profileStore
-    @Environment(\.dismiss) private var dismiss
-
-    init(ref: PassageRef) {
-        self.ref = ref
-    }
-
-    var body: some View {
-        let profile = profileStore.profile
-        let primary = profile.primary
-        NavigationStack {
-            ScrollView {
-                PeekContent(ref: ref, primary: primary, heart: profile.effectiveHeart ?? primary)
-                    .padding(.horizontal, 24)
-                    .padding(.vertical, 12)
-            }
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button {
-                        dismiss()
-                    } label: {
-                        Image(systemName: "xmark.circle.fill")
-                            .symbolRenderingMode(.hierarchical)
-                            .foregroundStyle(.secondary)
-                            .font(.title3)
-                    }
-                    .accessibilityLabel(ShellStrings.t(.close, primary))
-                }
-            }
-        }
-        .presentationDetents([.medium, .large])
-        .presentationDragIndicator(.visible)
-        .onAppear {
-            UIImpactFeedbackGenerator(style: .light).impactOccurred()
-        }
-    }
-}
 
 // MARK: - PeekContent
 

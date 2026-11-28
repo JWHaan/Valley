@@ -10,7 +10,7 @@ struct ValleyApp: App {
     /// Translates content written in any language (e.g. a shared Spanish plan) into the reader's.
     @State private var contentTranslator = ContentTranslator()
     @Environment(\.scenePhase) private var scenePhase
-    @AppStorage(AppAppearance.storageKey) private var appearance: AppAppearance = .light
+    @AppStorage(AppAppearance.storageKey) private var appearance: AppAppearance = AppAppearance.defaultValue
 
     init() {
         // Secrets live in AppKey.swift, which is gitignored — see README.md.

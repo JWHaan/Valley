@@ -2,7 +2,7 @@
 import Foundation
 
 // W1-11 chrome strings (PLAN 2.7): Library lists, streak and badges, Discover search, group prayers.
-// Keyed by languages.profile.primary. phoneOnly, notSynced and translationPending duplicate other
+// Keyed by languages.profile.primary. phoneOnly and notSynced duplicate other
 // tables on purpose, so no Wave-1 package depends on another package's strings file.
 // Each b… key is a badge name and each r… key is its rule.
 
@@ -18,8 +18,7 @@ enum LibraryStrings {
         case bFirstPrayer, rFirstPrayer, bFirstReflection, rFirstReflection, bFirstPlanDay, rFirstPlanDay
         case bStreak3, rStreak3, bStreak7, rStreak7, bPlanComplete, rPlanComplete
         case searchPlaceholder, searchClear, searchIn, searchNoResults
-        case groupPrayers, groupPrayersEmpty, addPrayer, machineTranslated, showOriginal, showTranslation
-        case translationPending
+        case groupPrayers, groupPrayersEmpty, addPrayer
         // Additions beyond the PLAN table (all four languages).
         case removeSaved, retrySync
     }
@@ -196,16 +195,6 @@ enum LibraryStrings {
              .ta: "இன்னும் பகிரப்பட்ட ஜெபங்கள் இல்லை. உங்கள் குழுவுக்காக ஒன்றைச் சேருங்கள்."]
         case .addPrayer:
             [.en: "Add a prayer", .zhHans: "添加祷告", .ms: "Tambah doa", .ta: "ஜெபத்தைச் சேர்"]
-        case .machineTranslated:
-            [.en: "Machine translation from %@", .zhHans: "由%@机器翻译", .ms: "Terjemahan mesin daripada %@",
-             .ta: "%@ இலிருந்து இயந்திர மொழிபெயர்ப்பு"]
-        case .showOriginal:
-            [.en: "Show original", .zhHans: "显示原文", .ms: "Tunjuk asal", .ta: "மூலத்தைக் காட்டு"]
-        case .showTranslation:
-            [.en: "Show translation", .zhHans: "显示译文", .ms: "Tunjuk terjemahan", .ta: "மொழிபெயர்ப்பைக் காட்டு"]
-        case .translationPending:
-            [.en: "Translation on its way", .zhHans: "翻译稍后送达", .ms: "Terjemahan sedang dalam perjalanan",
-             .ta: "மொழிபெயர்ப்பு வருகிறது"]
         case .removeSaved:
             [.en: "Remove from saved", .zhHans: "从收藏中移除", .ms: "Buang daripada simpanan",
              .ta: "சேமித்தவையிலிருந்து நீக்கு"]

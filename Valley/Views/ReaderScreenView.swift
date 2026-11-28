@@ -50,14 +50,11 @@ struct ReaderScreenView: View {
         (selectedRef ?? lastTappedChapter ?? initialRef).chapterOnly
     }
 
-    /// Heart language we can actually show (Malay has no licensed Bible yet, so no Peek for it).
+    /// Heart language we can actually show: the same rule as VerseActionSheet's licensed-language
+    /// tile (Malay has no licensed Bible yet, and primary Malay + heart English is BSB twice).
     private var peekLanguage: AppLang? {
-        guard profile.isMultilingual,
-              let heart = profile.heart,
-              BibleService.hasNativeVersion(for: heart),
-              // e.g. primary Malay (falls back to BSB) + heart English: same text twice, so no Peek.
-              BibleService.versionId(for: heart) != BibleService.versionId(for: profile.primary) else { return nil }
-        return heart
+        if case .licensed(let heart) = TranslateTarget.resolve(for: profile) { return heart }
+        return nil
     }
 
     var body: some View {

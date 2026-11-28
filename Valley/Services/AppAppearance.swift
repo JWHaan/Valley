@@ -9,6 +9,9 @@ enum AppAppearance: String, CaseIterable, Identifiable {
     case light, dark, system
 
     static let storageKey = "valley.appearance"
+    /// Light is the deliberate default. ValleyApp and SettingsView both read it, so the style the
+    /// app applies and the option Settings shows as selected cannot drift apart.
+    static let defaultValue: AppAppearance = .light
 
     var id: String { rawValue }
 

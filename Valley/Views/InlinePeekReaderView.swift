@@ -18,9 +18,12 @@ import YouVersionPlatform
 // the standard YouVersion reader, unchanged.
 
 struct InlinePeekReaderView: View {
-    /// Verse whose full action sheet (VerseActionSheet) is open, from the drawer's More tile.
+    /// Verse for the full action sheet (VerseActionSheet), from the drawer's More tile. While the
+    /// sheet is open, tapping another verse retargets it (like the standard reader).
     @State private var moreRef: PassageRef?
+    @State private var showMore = false
     @Environment(LanguageProfileStore.self) private var profileStore
+    @Environment(AppRouter.self) private var router
 
     @State private var bookId: String
     @State private var chapter: Int
@@ -46,6 +49,8 @@ struct InlinePeekReaderView: View {
     @State private var scrollTarget: Int?
     @State private var peekTrigger = 0
     @State private var copiedTrigger = 0
+    /// Licensed text, reference and link for Copy / Share, kept with the selection it was loaded for.
+    @State private var selectionShare: SelectionShare?
     /// Peek verse text by "lang.book.chapter.verse", loaded once.
     @State private var peekTexts: [String: String] = [:]
 
@@ -90,35 +95,34 @@ struct InlinePeekReaderView: View {
             }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            if !selectedRefs.isEmpty {
+            if !selectedRefs.isEmpty && !showMore {
                 VerseActionDrawer(
                     selection: selectedRefs,
                     uiLang: primary,
                     peekTitle: peekChoices.isEmpty ? nil : InlinePeekStrings.t(.peekIn, primary, peekLang.displayName),
                     isPeekOpen: !selectedVerseNumbers.isEmpty && selectedVerseNumbers.allSatisfy(openPeeks.contains),
-                    share: shareLink,
+                    copyText: shareString(includesLink: false),
+                    shareText: shareString(includesLink: true),
                     onPeek: togglePeekForSelection,
-                    onCopy: { Task { await copySelection() } },
-                    onAddColor: { hex in
-                        ReaderHighlights.add(hex, to: selectedRefs)
-                        selectedRefs = []
-                    },
-                    onRemoveColor: { hex in
-                        ReaderHighlights.remove(hex, from: selectedRefs)
-                        selectedRefs = []
-                    },
+                    onCopy: copySelection,
+                    onHighlightChanged: { selectedRefs = [] },
                     onMore: {
                         if let first = selectedRefs.min(by: { ($0.verseStart ?? 0) < ($1.verseStart ?? 0) }) {
                             moreRef = PassageRef(first)
+                            selectedRefs = []
+                            showMore = true
                         }
                     }
                 )
                 .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
-        .sheet(item: $moreRef) { ref in
-            VerseActionSheet(ref: ref, onClose: { moreRef = nil })
+        .sheet(isPresented: $showMore, onDismiss: { moreRef = nil }) {
+            if let moreRef {
+                VerseActionSheet(ref: moreRef, onClose: { showMore = false })
+            }
         }
+        .task(id: selectedRefs) { await loadSelectionShare() }
         .animation(.snappy, value: selectedRefs)
         .animation(.snappy, value: openPeeks)
         .navigationTitle(bookTitle.map { "\($0) \(chapter)" } ?? "")
@@ -132,6 +136,10 @@ struct InlinePeekReaderView: View {
                 peekVersionId = BibleService.versionId(for: first)
             }
         }
+        // Before the persona switcher opens, and on any persona switch (even one that keeps the
+        // same languages, so the reader is not rebuilt): no sheet or selection from the old persona.
+        .onChange(of: router.dismissTransientSheets) { closeSelectionAndSheet() }
+        .onChange(of: profileStore.profile) { closeSelectionAndSheet() }
     }
 
     // MARK: Content
@@ -336,6 +344,9 @@ struct InlinePeekReaderView: View {
                     .font(.footnote.weight(.bold))
             }
             .accessibilityLabel(InlinePeekStrings.t(.peekLanguage, primary))
+
+            ListenButton(chapter: PassageRef(bookId: bookId, chapter: chapter, verseStart: nil, verseEnd: nil),
+                         lang: primary)
         }
     }
 
@@ -387,7 +398,12 @@ struct InlinePeekReaderView: View {
     // MARK: Actions
 
     /// Like the standard reader: tapping toggles a verse in the selection (several allowed).
+    /// While the full verse sheet is open, a tap moves the sheet to that verse instead.
     private func tap(_ reference: BibleReference) {
+        if showMore {
+            moreRef = PassageRef(reference)
+            return
+        }
         if let existing = selectedRefs.first(where: { $0.verseStart == reference.verseStart }) {
             selectedRefs.remove(existing)
         } else {
@@ -407,38 +423,27 @@ struct InlinePeekReaderView: View {
         selectedRefs = []
     }
 
-    /// The selection merged into ranges, e.g. 28, 29, 30 → 28-30 (as the SDK does).
-    private var mergedSelection: [BibleReference] {
-        BibleReference.referencesByMerging(references: Array(selectedRefs).sorted())
+    /// Copy / Share text for the current selection, in VerseActionSheet's format (VerseShareText).
+    /// nil until the payload for this exact selection has loaded.
+    private func shareString(includesLink: Bool) -> String? {
+        guard let share = selectionShare, share.refs == selectedRefs else { return nil }
+        return VerseShareText.string(text: share.text, reference: share.reference,
+                                     abbreviation: abbreviations[primary], url: share.url,
+                                     includesLink: includesLink)
     }
 
-    /// bible.com link + "Romans 8:28 BSB", built by the SDK exactly as the standard reader does.
-    private var shareLink: (url: URL, title: String)? {
-        guard let version = primaryVersion, let first = mergedSelection.first,
-              let url = version.shareUrl(reference: first) else { return nil }
-        let title = mergedSelection
-            .map { version.displayTitle(for: $0, includesVersionAbbreviation: true) }
-            .joined(separator: ", ")
-        return (url, title)
-    }
-
-    /// Same format as the standard reader's Copy: verse text, then the reference, then the link.
-    private func copySelection() async {
-        let refs = mergedSelection
-        let link = shareLink
-        var texts: [String] = []
-        for ref in refs {
-            let passage = PassageRef(bookId: ref.bookId, chapter: ref.chapter,
-                                     verseStart: ref.verseStart, verseEnd: ref.verseEnd ?? ref.verseStart)
-            if let text = try? await BibleService.passageText(passage, lang: primary) {
-                texts.append(text.content)
-            }
-        }
-        guard !texts.isEmpty else { return }
-        var clip = texts.joined(separator: "\n")
-        if let link { clip += "\n\(link.title)\n\(link.url.absoluteString)" }
+    private func copySelection() {
+        guard let clip = shareString(includesLink: false) else { return }
+        let hasText = selectionShare?.text != nil && abbreviations[primary] != nil
         UIPasteboard.general.string = clip
-        copiedTrigger += 1
+        if hasText { copiedTrigger += 1 }
+        UIAccessibility.post(notification: .announcement,
+                             argument: VerseActionStrings.t(hasText ? .copied : .copiedReference, primary))
+        selectedRefs = []
+    }
+
+    private func closeSelectionAndSheet() {
+        showMore = false
         selectedRefs = []
     }
 
@@ -466,7 +471,6 @@ struct InlinePeekReaderView: View {
 
         let version = await BibleService.version(for: primary)
         primaryVersion = version
-        ReaderHighlights.prepare(versionId: BibleService.versionId(for: primary), bookId: bookId, chapter: chapter)
         if let version, let book = version.book(with: bookId) {
             bookTitle = book.title ?? BookNames.name(bookId, lang: primary)
             chapterCount = book.chapters?.filter { Int($0.id ?? "") != nil }.count
@@ -476,6 +480,34 @@ struct InlinePeekReaderView: View {
         for lang in Set(peekChoices + [primary]) where abbreviations[lang] == nil {
             abbreviations[lang] = await BibleService.abbreviation(for: lang)
         }
+    }
+
+    /// Licensed text (bounded, via VerseText), reference and link for the selection, like
+    /// VerseActionSheet's payload. Text is nil unless every selected range loaded, so a partial
+    /// selection is never copied as if it were the whole one.
+    private func loadSelectionShare() async {
+        let refs = selectedRefs
+        let lang = primary
+        // Merged into ranges, e.g. 28, 29, 30 → 28-30 (as the SDK does).
+        let ranges = BibleReference.referencesByMerging(references: Array(refs).sorted())
+        guard let first = ranges.first else { return }
+        var texts: [String] = []
+        for range in ranges {
+            let passage = PassageRef(bookId: range.bookId, chapter: range.chapter,
+                                     verseStart: range.verseStart, verseEnd: range.verseEnd ?? range.verseStart)
+            guard case .text(let text) = await VerseText.plain(passage, lang: lang) else { break }
+            texts.append(text)
+        }
+        guard !Task.isCancelled, refs == selectedRefs, lang == primary else { return }
+        let reference = ranges.map { range in
+            primaryVersion?.displayTitle(for: range, includesVersionAbbreviation: false)
+                ?? PassageRef(range).label(in: lang)
+        }.joined(separator: ", ")
+        selectionShare = SelectionShare(
+            refs: refs,
+            text: texts.count == ranges.count ? texts.joined(separator: "\n") : nil,
+            reference: reference,
+            url: primaryVersion?.shareUrl(reference: first))
     }
 
     /// Licensed translations for each menu language (up to 8 each), Valley's default first.
@@ -500,10 +532,6 @@ struct InlinePeekReaderView: View {
 
     // MARK: Helpers
 
-    private func reference(verse n: Int, lang: AppLang) -> BibleReference {
-        BibleService.bibleReference(PassageRef(bookId: bookId, chapter: chapter, verse: n), lang: lang)
-    }
-
     private func peekHeader(_ n: Int) -> String {
         [peekLang.displayName, peekAbbreviation, "\(chapter):\(n)"]
             .compactMap { $0 }
@@ -514,8 +542,8 @@ struct InlinePeekReaderView: View {
 // MARK: - Strings (follow the reader's profile language)
 
 enum InlinePeekStrings {
-    enum Key { case peekIn, hide, change, closePeek, copyBoth, peekLanguage, previousChapter, nextChapter, loadFailed, verseHint
-               case copy, share, highlight, removeHighlight, more, changeTranslation, verseUnavailable }
+    enum Key { case peekIn, hide, change, closePeek, peekLanguage, previousChapter, nextChapter, loadFailed, verseHint
+               case more, changeTranslation, verseUnavailable }
 
     static func t(_ key: Key, _ lang: AppLang, _ args: CVarArg...) -> String {
         let format = table(key)[lang] ?? table(key)[.en] ?? ""
@@ -528,21 +556,26 @@ enum InlinePeekStrings {
         case .hide: [.en: "Hide", .zhHans: "收起", .ms: "Sembunyi", .ta: "மறை"]
         case .change: [.en: "Change", .zhHans: "更改", .ms: "Tukar", .ta: "மாற்று"]
         case .closePeek: [.en: "Close", .zhHans: "关闭", .ms: "Tutup", .ta: "மூடு"]
-        case .copyBoth: [.en: "Copy both", .zhHans: "复制两种", .ms: "Salin kedua-dua", .ta: "இரண்டையும் நகலெடு"]
         case .peekLanguage: [.en: "Peek language", .zhHans: "对照语言", .ms: "Bahasa intai", .ta: "ஒப்பீட்டு மொழி"]
         case .previousChapter: [.en: "Previous chapter", .zhHans: "上一章", .ms: "Pasal sebelumnya", .ta: "முந்தைய அதிகாரம்"]
         case .nextChapter: [.en: "Next chapter", .zhHans: "下一章", .ms: "Pasal seterusnya", .ta: "அடுத்த அதிகாரம்"]
         case .loadFailed: [.en: "Couldn't load this chapter", .zhHans: "无法载入本章", .ms: "Tidak dapat memuatkan pasal ini", .ta: "இந்த அதிகாரத்தை ஏற்ற முடியவில்லை"]
         case .verseHint: [.en: "Tap to highlight, copy, share or peek", .zhHans: "轻点以标记、复制、分享或对照", .ms: "Ketik untuk serlah, salin, kongsi atau intai", .ta: "குறிக்க, நகலெடுக்க, பகிர அல்லது ஒப்பிடத் தட்டவும்"]
-        case .copy: [.en: "Copy", .zhHans: "复制", .ms: "Salin", .ta: "நகலெடு"]
-        case .share: [.en: "Share", .zhHans: "分享", .ms: "Kongsi", .ta: "பகிர்"]
         case .changeTranslation: [.en: "Change translation", .zhHans: "更换译本", .ms: "Tukar terjemahan", .ta: "மொழிபெயர்ப்பை மாற்று"]
         case .verseUnavailable: [.en: "This verse isn't available in this translation.", .zhHans: "此译本中无法显示这节经文。", .ms: "Ayat ini tidak tersedia dalam terjemahan ini.", .ta: "இந்த மொழிபெயர்ப்பில் இந்த வசனம் கிடைக்கவில்லை."]
         case .more: [.en: "More", .zhHans: "更多", .ms: "Lagi", .ta: "மேலும்"]
-        case .highlight: [.en: "Highlight", .zhHans: "标记", .ms: "Serlah", .ta: "குறியிடு"]
-        case .removeHighlight: [.en: "Remove highlight", .zhHans: "移除标记", .ms: "Buang serlahan", .ta: "குறியை நீக்கு"]
         }
     }
+}
+
+/// What the drawer's Copy and Share carry for one selection.
+private struct SelectionShare {
+    let refs: Set<BibleReference>
+    /// Licensed text of the whole selection; nil when any of it could not be loaded.
+    let text: String?
+    /// "Romans 8:28-30, 32" in the reading language.
+    let reference: String
+    let url: URL?
 }
 
 /// One Bible translation the peek can show.

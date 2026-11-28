@@ -11,7 +11,6 @@ struct DailyReaderView: View {
     @Environment(ContentTranslator.self) private var translator
 
     @State private var model: DailyReaderModel
-    @State private var bilingual = BilingualSettings()
     @State private var showDayComplete = false
     @State private var stepDirection: Edge = .trailing
     /// Language the day is shown in from the translate button (nil = the reader's own).
@@ -26,10 +25,11 @@ struct DailyReaderView: View {
     // the whole day in one chosen language instead.
     private var secondary: AppLang? { nil }
 
-    /// The day as shown: in the reader's language, or the language picked from the button.
+    /// The day as shown: in the reader's language, or the language picked from the button. Re-read
+    /// from the translation cache, so texts that finish translating while the day is open appear
+    /// (a shared plan opened before its translation finished).
     private var shownDay: ReadingPlanDay {
-        guard let readIn else { return model.day }
-        return PlanTranslateMenu.day(model.day, of: model.plan, in: readIn, for: lang, translator: translator)
+        PlanTranslateMenu.day(model.day, of: model.plan, in: readIn ?? lang.rawValue, for: lang, translator: translator)
     }
 
     /// Bible version for the Scripture step: the chosen language's, when it is an app language.
@@ -78,10 +78,6 @@ struct DailyReaderView: View {
         .sensoryFeedback(.success, trigger: showDayComplete) { _, new in new }
         .onAppear {
             if isGroupPlan { group.currentDay = model.day.day }
-        }
-        // Bilingual mode is remembered per member; a persona switch reloads it.
-        .task(id: languages.currentMemberId) {
-            bilingual.use(memberId: languages.currentMemberId)
         }
         // Translate the plan into the picked language (cached; only missing texts are sent).
         .task(id: readIn) {
@@ -425,6 +421,7 @@ private struct DayCompleteOverlay: View {
                     .foregroundStyle(.secondary)
                 Button(ReaderStrings.t(.backToPlan, lang), action: onDone)
                     .buttonStyle(.borderedProminent)
+                    .tint(ValleyTheme.accent)
                     .buttonBorderShape(.capsule)
                     .controlSize(.large)
                     .padding(.top, 8)

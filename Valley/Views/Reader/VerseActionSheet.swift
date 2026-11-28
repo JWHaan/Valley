@@ -311,36 +311,21 @@ struct VerseActionSheet: View {
 
     private func copyVerse() {
         guard let payload = currentPayload else { return }
-        let announcement: String
-        if let text = payload.text, let abbr = attributionAbbreviation {
-            UIPasteboard.general.string = "\(text)\n— \(referenceLabel) · \(abbr)"
-            copyNotice = .copied
-            announcement = VerseActionStrings.t(.copied, lang)
-            UINotificationFeedbackGenerator().notificationOccurred(.success)
-        } else {
-            // No licensed text (unavailable, timed out or not permitted): the reference only.
-            UIPasteboard.general.string = referenceOnlyString(url: payload.url)
-            copyNotice = .copiedReference
-            announcement = VerseActionStrings.t(.copiedReference, lang)
-        }
+        // Without licensed text (unavailable, timed out or not permitted) this copies the reference only.
+        let hasText = payload.text != nil && attributionAbbreviation != nil
+        UIPasteboard.general.string = shareString(for: payload, includesLink: false)
+        copyNotice = hasText ? .copied : .copiedReference
+        let announcement = VerseActionStrings.t(hasText ? .copied : .copiedReference, lang)
+        if hasText { UINotificationFeedbackGenerator().notificationOccurred(.success) }
         copyFlash += 1
         UIAccessibility.post(notification: .announcement, argument: announcement)
     }
 
-    /// Licensed text with attribution and link; the reference and link when there is no text.
-    private func shareString(for payload: SharePayload) -> String {
-        guard let text = payload.text, let abbr = attributionAbbreviation else {
-            return referenceOnlyString(url: payload.url)
-        }
-        var lines = [text, "— \(referenceLabel) · \(abbr)"]
-        if let url = payload.url { lines.append(url.absoluteString) }
-        return lines.joined(separator: "\n")
-    }
-
-    private func referenceOnlyString(url: URL?) -> String {
-        var lines = [selectionLabel]
-        if let url { lines.append(url.absoluteString) }
-        return lines.joined(separator: "\n")
+    /// Licensed text with attribution (and link for Share); the reference and link when there is no text.
+    private func shareString(for payload: SharePayload, includesLink: Bool = true) -> String {
+        VerseShareText.string(text: payload.text, reference: referenceLabel,
+                              abbreviation: attributionAbbreviation, url: payload.url,
+                              includesLink: includesLink)
     }
 
     // MARK: Loading (every await is bounded; every write checks cancellation and the ref)
@@ -398,6 +383,26 @@ struct VerseActionSheet: View {
         case 1899: "IRVTam"
         default: nil
         }
+    }
+}
+
+// MARK: - Copy / Share text
+
+/// The one Copy / Share format for a verse, used by this sheet and the inline reader's drawer.
+/// With licensed text: "text\n— Romans 8:28 · BSB" (plus the link when `includesLink`).
+/// Without text: "Romans 8:28 · BSB" (or "—" for an unknown abbreviation) plus the link.
+enum VerseShareText {
+    static func string(text: String?, reference: String, abbreviation: String?,
+                       url: URL?, includesLink: Bool) -> String {
+        var lines: [String]
+        if let text, let abbreviation {
+            lines = [text, "— \(reference) · \(abbreviation)"]
+            if includesLink, let url { lines.append(url.absoluteString) }
+        } else {
+            lines = ["\(reference) · \(abbreviation ?? "—")"]
+            if let url { lines.append(url.absoluteString) }
+        }
+        return lines.joined(separator: "\n")
     }
 }
 

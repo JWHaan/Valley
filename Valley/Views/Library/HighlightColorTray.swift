@@ -150,7 +150,7 @@ struct HighlightColorTray: View {
 
 // MARK: - Colour helpers
 
-private extension HighlightColor {
+extension HighlightColor {
     /// The stored hex value as a colour. Highlights are pastel on purpose, in light and dark mode.
     var trayFill: Color {
         let value = Int(rawValue, radix: 16) ?? 0xFFEC5B
@@ -159,6 +159,7 @@ private extension HighlightColor {
                      blue: Double(value & 0xFF) / 255)
     }
 
+    /// The colour's name, for VoiceOver.
     var trayNameKey: LibraryActionStrings.Key {
         switch self {
         case .yellow: .cYellow

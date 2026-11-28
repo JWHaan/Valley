@@ -2,7 +2,8 @@ import SwiftUI
 
 // Plans tab (PLAN W1-5, spec 04 frames f_38 / f_39). Hosted by RootTabView inside its own
 // NavigationStack, so pushes go through `.navigationDestination(for: PlansRoute.self)` here.
-// Expects LanguageProfileStore, GroupStore and AppRouter in the environment.
+// Expects LanguageProfileStore, GroupStore, AppRouter and ContentTranslator (for SharedPlansCard /
+// TranslatedPlanView) in the environment.
 //
 // Honesty: no star ratings, category tiles or "See all" links, because Valley has no data behind
 // them. Language counts and the Plan languages row only show for multilingual readers.

@@ -60,6 +60,7 @@ struct ReflectionVerseSheet: View {
                             .frame(maxWidth: .infinity, minHeight: 44)
                     }
                     .buttonStyle(.borderedProminent)
+                    .tint(ValleyTheme.accent)
                 }
                 .padding(.horizontal, ValleyTheme.margin)
                 .padding(.vertical, 20)

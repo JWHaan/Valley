@@ -17,8 +17,9 @@ import Translation
 //     language is downloaded. The first time a language pair is needed, iOS shows its own
 //     "Download languages?" sheet. Runs through `ContentTranslationHost` (a view modifier),
 //     because Apple only hands out a TranslationSession inside a SwiftUI view.
-//  2. The Supabase `translate` Edge Function (LLM): covers pairs Apple doesn't support
-//     (e.g. Tamil) or when the user declines the download.
+//  2. The Supabase `translate` Edge Function (LLM), through `TranslationService` (the same call
+//     Group Talk uses): covers pairs Apple doesn't support (e.g. Tamil) or when the user
+//     declines the download.
 // If both fail, readers simply see the original text.
 
 @MainActor
@@ -84,7 +85,7 @@ final class ContentTranslator {
             await withTaskGroup(of: (Int, String?).self) { group in
                 for (index, text) in pending {
                     group.addTask {
-                        let out = try? await backend.translate(text: text, sourceTag: sourceTag, targetLangs: [target])
+                        let out = await TranslationService.translate(text, fromTag: sourceTag, to: [target], backend: backend)
                         return (index, out?[target.rawValue])
                     }
                 }

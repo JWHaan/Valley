@@ -6,7 +6,7 @@ struct SettingsView: View {
     @Environment(LanguageProfileStore.self) private var languageStore
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Binding var showDemoSwitcher: Bool
-    @AppStorage(AppAppearance.storageKey) private var appearance: AppAppearance = .light
+    @AppStorage(AppAppearance.storageKey) private var appearance: AppAppearance = AppAppearance.defaultValue
 
     init(showDemoSwitcher: Binding<Bool>) {
         self._showDemoSwitcher = showDemoSwitcher

@@ -1,8 +1,8 @@
 import SwiftUI
 
 // Discover tab root (PLAN W1-4): search, a 2×2 grid of shortcut tiles, and "Plans for you".
-// Expects AppRouter and LanguageProfileStore in the environment (GroupStore too, for the pushed
-// PlanDetailView) and sits inside the Discover tab's NavigationStack. Every tile leads somewhere real; there is no verse of the day
+// Expects AppRouter and LanguageProfileStore in the environment (GroupStore and ContentTranslator
+// too, for the pushed TranslatedPlanView) and sits inside the Discover tab's NavigationStack. Every tile leads somewhere real; there is no verse of the day
 // and no languages tile. DiscoverSearchView (W1-11) owns the only search field and its results.
 
 struct DiscoverView: View {
@@ -51,7 +51,7 @@ struct DiscoverView: View {
             BiblesInYourLanguagesView()
         }
         .navigationDestination(item: $openPlanId) { id in
-            if let plan = ReadingPlanLibrary.all.first(where: { $0.id == id }) {
+            if let plan = ReadingPlanLibrary.readingPlan(for: id) {
                 TranslatedPlanView(plan: plan)
             }
         }

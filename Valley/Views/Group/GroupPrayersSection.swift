@@ -2,9 +2,8 @@ import SwiftUI
 
 // PLAN 2.11.5 (W1-11), F20. The latest shared prayers in the group, on Home > Community. It renders
 // nothing for non-members. Private prayers never appear. A prayer written in another language shows
-// its machine translation (labelled, with a toggle back to the original) to every reader whose first
-// language it isn't in. Same rule as Group Talk (CommentRowView): the real language comes from the
-// text, and a missing server translation is made on the phone (ContentTranslator).
+// its translation (labelled, with a toggle back to the original) to every reader whose first
+// language it isn't in. Same rule as Group Talk, written once on TranslationService.incoming.
 // New and translated prayers arrive by realtime through LibraryStore; this view has no networking.
 
 struct GroupPrayersSection: View {
@@ -17,9 +16,10 @@ struct GroupPrayersSection: View {
     @State private var composing = false
     /// Prayers the reader switched back to the original text.
     @State private var showingOriginal: Set<UUID> = []
-    /// On-phone translations into the reader's first language, by prayer id.
-    @State private var deviceTranslations: [UUID: String] = [:]
-    @State private var translatingOnDevice: Set<UUID> = []
+    /// On-phone translations, by `deviceKey` (prayer id and reader language). Keyed by language too
+    /// because this section stays on screen across a persona switch.
+    @State private var deviceTranslations: [String: String] = [:]
+    @State private var translatingOnDevice: Set<String> = []
 
     init() {}
 
@@ -107,40 +107,42 @@ struct GroupPrayersSection: View {
         case pending
     }
 
-    /// The language the prayer is really written in (the stored tag can be wrong).
-    private func sourceLang(_ prayer: PrayerRow) -> AppLang {
-        CommentRowView.actualLanguage(of: prayer.text, tagged: prayer.lang)
-    }
-
-    /// Someone else's prayer that isn't in the reader's first language.
-    private func needsTranslation(_ prayer: PrayerRow) -> Bool {
-        prayer.memberId != languages.currentMemberId && sourceLang(prayer) != readerLang
-    }
-
-    /// Saved server translation, trusted only when the stored tag was right.
-    private func storedTranslation(_ prayer: PrayerRow) -> String? {
-        guard prayer.lang == sourceLang(prayer),
-              let text = prayer.translations[readerLang.rawValue],
-              !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
-        return text
+    /// Its real language, whether it needs translating, and the saved server translation.
+    private func incoming(_ prayer: PrayerRow) -> TranslationService.IncomingText {
+        TranslationService.incoming(text: prayer.text, tagged: prayer.lang, translations: prayer.translations,
+                                    isMine: prayer.memberId == languages.currentMemberId, reader: readerLang)
     }
 
     private func display(for prayer: PrayerRow) -> Display {
+        let info = incoming(prayer)
         // Your own words are shown as you wrote them.
-        guard needsTranslation(prayer) else { return .original }
-        if let text = storedTranslation(prayer) ?? deviceTranslations[prayer.id] { return .translated(text) }
-        if translatingOnDevice.contains(prayer.id) { return .pending }
+        guard info.needsTranslation else { return .original }
+        // A phone translation already on screen wins, so the text never swaps under the reader.
+        let key = deviceKey(prayer.id, readerLang)
+        if let text = deviceTranslations[key] ?? info.stored { return .translated(text) }
+        if translatingOnDevice.contains(key) { return .pending }
         return library.isAwaitingTranslation(prayer, groupLanguages: group.groupLanguages) ? .pending : .original
     }
 
+    private func deviceKey(_ id: UUID, _ lang: AppLang) -> String {
+        "\(id.uuidString)|\(lang.rawValue)"
+    }
+
     private func translateMissing() async {
-        for prayer in prayers where needsTranslation(prayer)
-            && storedTranslation(prayer) == nil && deviceTranslations[prayer.id] == nil {
-            translatingOnDevice.insert(prayer.id)
-            let out = await translator.translate([prayer.text], from: sourceLang(prayer).translationLanguage,
-                                                 to: readerLang)
-            translatingOnDevice.remove(prayer.id)
-            if let text = out.first ?? nil, !text.isEmpty { deviceTranslations[prayer.id] = text }
+        let lang = readerLang
+        for prayer in prayers {
+            let start = incoming(prayer)
+            let key = deviceKey(prayer.id, lang)
+            guard start.needsTranslation, start.stored == nil, deviceTranslations[key] == nil else { continue }
+            translatingOnDevice.insert(key)
+            let out = await translator.translate([prayer.text], from: start.source.translationLanguage, to: lang)
+            translatingOnDevice.remove(key)
+            // The reader language or the prayer list changed meanwhile: a newer task takes over.
+            guard !Task.isCancelled else { return }
+            // The server translation landed meanwhile: show that one, not a second version.
+            guard let current = prayers.first(where: { $0.id == prayer.id }), incoming(current).stored == nil
+            else { continue }
+            if let text = out.first ?? nil, !text.isEmpty { deviceTranslations[key] = text }
         }
     }
 
@@ -213,7 +215,7 @@ struct GroupPrayersSection: View {
             EmptyView()
         case .translated:
             HStack(spacing: 8) {
-                Text(LibraryStrings.t(.machineTranslated, readerLang, sourceLang(prayer).displayName))
+                Text(PlanStrings.t(.translatedFrom, readerLang, incoming(prayer).source.displayName))
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -226,7 +228,7 @@ struct GroupPrayersSection: View {
                     }
                 } label: {
                     // The 44 pt minimum sits inside the label so the whole row height is tappable.
-                    Text(LibraryStrings.t(showsOriginal ? .showTranslation : .showOriginal, readerLang))
+                    Text(PlanStrings.t(showsOriginal ? .showTranslation : .viewOriginal, readerLang))
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(ValleyTheme.accentText)
                         .frame(minHeight: 44)
@@ -238,7 +240,7 @@ struct GroupPrayersSection: View {
             HStack(spacing: 6) {
                 ProgressView()
                     .controlSize(.mini)
-                Text(LibraryStrings.t(.translationPending, readerLang))
+                Text(CommunityStrings.t(.translationPending, readerLang))
             }
             .font(.caption)
             .foregroundStyle(.secondary)

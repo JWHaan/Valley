@@ -115,6 +115,7 @@ struct PlanDetailView: View {
                 .padding(.vertical, 6)
         }
         .buttonStyle(.borderedProminent)
+        .tint(ValleyTheme.accent)
         .controlSize(.large)
         .buttonBorderShape(.capsule)
     }

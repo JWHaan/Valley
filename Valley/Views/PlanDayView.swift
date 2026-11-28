@@ -66,9 +66,6 @@ struct PlanDayView: View {
                 }
                 .buttonStyle(.plain)
 
-                // Plans friends shared, in whatever language they wrote them (translated on open).
-                SharedPlansCard(lang: lang)
-
                 if let source = plan.source {
                     sourceFooter(plan: plan, source: source)
                 }
