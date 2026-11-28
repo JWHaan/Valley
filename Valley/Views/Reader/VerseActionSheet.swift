@@ -42,6 +42,8 @@ struct VerseActionSheet: View {
     /// Title flip after Copy ("Copied" / "Copied reference") and the timer that resets it.
     @State private var copyNotice: CopyNotice?
     @State private var copyFlash = 0
+    /// True while tiles sit off screen to the trailing side; drives the row's fade-out hint.
+    @State private var tilesContinue = true
 
     init(ref: PassageRef, onClose: @escaping () -> Void) {
         self.ref = ref
@@ -51,6 +53,8 @@ struct VerseActionSheet: View {
     // MARK: Derived
 
     private static var smallDetent: PresentationDetent { .height(210) }
+    /// Leading inset shared by the "Selected:" line, the highlight tray and the first tile.
+    private static let textInset: CGFloat = 23
 
     private var profile: LanguageProfile { languages.profile }
     private var lang: AppLang { profile.primary }
@@ -151,7 +155,7 @@ struct VerseActionSheet: View {
             VStack(alignment: .leading, spacing: 10) {
                 selectedLine
                 HighlightColorTray(ref: ref, versionId: versionId)
-                    .padding(.horizontal, 23)
+                    .padding(.horizontal, Self.textInset)
                 tileRow
             }
             .padding(.top, 18)
@@ -179,7 +183,7 @@ struct VerseActionSheet: View {
             .buttonStyle(.plain)
             .accessibilityLabel(ShellStrings.t(.close, lang))
         }
-        .padding(.leading, 23)
+        .padding(.leading, Self.textInset)
         .padding(.trailing, 12)
     }
 
@@ -213,7 +217,23 @@ struct VerseActionSheet: View {
                     }
                 }
             }
-            .padding(.horizontal, 23)
+            .scrollTargetLayout()
+        }
+        // The first tile lines up with the "Selected:" line, and a swipe settles tile by tile.
+        .contentMargins(.horizontal, Self.textInset, for: .scrollContent)
+        .scrollTargetBehavior(.viewAligned)
+        .onScrollGeometryChange(for: Bool.self) { geometry in
+            geometry.visibleRect.maxX < geometry.contentSize.width - 1
+        } action: { _, hasMore in
+            tilesContinue = hasMore
+        }
+        // The last visible tile fades out while more tiles wait off screen, so the row reads as scrollable.
+        .mask {
+            LinearGradient(stops: [.init(color: .black, location: 0),
+                                   .init(color: .black, location: 0.88),
+                                   .init(color: tilesContinue ? .clear : .black, location: 1)],
+                           startPoint: .leading, endPoint: .trailing)
+                .valleyAnimation(ValleyMotion.quick, value: tilesContinue)
         }
     }
 
@@ -267,7 +287,7 @@ struct VerseActionSheet: View {
             ShareLink(item: shareString(for: payload)) {
                 VerseActionTileLabel(symbol: "square.and.arrow.up", title: title, isLoading: false)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.valleyPress)
             .accessibilityLabel(title)
         } else {
             VerseActionTile(symbol: "square.and.arrow.up",
@@ -468,7 +488,7 @@ private struct VerseActionTile: View {
         Button(action: action) {
             VerseActionTileLabel(symbol: symbol, title: title, isLoading: isLoading)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.valleyPress)
         .disabled(isLoading)
         .accessibilityLabel(title)
         .accessibilityHint(hint ?? "")
@@ -488,8 +508,10 @@ private struct VerseActionTileLabel: View {
         VStack(spacing: 4) {
             ZStack {
                 // The icon keeps its place while loading, so the tile does not change size.
+                // A fixed icon box keeps every tile's icon and label on the same baselines.
                 Image(systemName: symbol)
                     .font(.system(size: iconSize))
+                    .frame(width: iconSize * 1.3, height: iconSize * 1.3)
                     .opacity(isLoading ? 0 : 1)
                 if isLoading {
                     ProgressView()
@@ -503,7 +525,7 @@ private struct VerseActionTileLabel: View {
         .foregroundStyle(.primary)
         .padding(.horizontal, 12)
         .padding(.vertical, 6)
-        .frame(minHeight: ValleyTheme.actionTileHeight)
+        .frame(minWidth: 64, minHeight: ValleyTheme.actionTileHeight)
         .background(
             RoundedRectangle(cornerRadius: ValleyTheme.actionTileRadius, style: .continuous)
                 .fill(ValleyTheme.actionTileFill)
