@@ -52,7 +52,7 @@ struct DiscoverView: View {
         }
         .navigationDestination(item: $openPlanId) { id in
             if let plan = ReadingPlanLibrary.all.first(where: { $0.id == id }) {
-                PlanDetailView(plan: plan)
+                TranslatedPlanView(plan: plan)
             }
         }
     }

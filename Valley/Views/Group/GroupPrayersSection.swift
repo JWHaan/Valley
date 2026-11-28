@@ -2,7 +2,9 @@ import SwiftUI
 
 // PLAN 2.11.5 (W1-11), F20. The latest shared prayers in the group, on Home > Community. It renders
 // nothing for non-members. Private prayers never appear. A prayer written in another language shows
-// its machine translation (labelled, with a toggle back to the original) only in a multilingual group.
+// its machine translation (labelled, with a toggle back to the original) to every reader whose first
+// language it isn't in. Same rule as Group Talk (CommentRowView): the real language comes from the
+// text, and a missing server translation is made on the phone (ContentTranslator).
 // New and translated prayers arrive by realtime through LibraryStore; this view has no networking.
 
 struct GroupPrayersSection: View {
@@ -10,10 +12,14 @@ struct GroupPrayersSection: View {
     @Environment(GroupStore.self) private var group
     @Environment(LibraryStore.self) private var library
     @Environment(AppRouter.self) private var router
+    @Environment(ContentTranslator.self) private var translator
 
     @State private var composing = false
     /// Prayers the reader switched back to the original text.
     @State private var showingOriginal: Set<UUID> = []
+    /// On-phone translations into the reader's first language, by prayer id.
+    @State private var deviceTranslations: [UUID: String] = [:]
+    @State private var translatingOnDevice: Set<UUID> = []
 
     init() {}
 
@@ -32,6 +38,10 @@ struct GroupPrayersSection: View {
     var body: some View {
         if isMember {
             section
+                // Translate on the phone whatever the server hasn't (e.g. the translator is down).
+                .task(id: prayers.map(\.id.uuidString).joined() + readerLang.rawValue) {
+                    await translateMissing()
+                }
                 .sheet(isPresented: $composing) {
                     NavigationStack {
                         PrayerComposerSheet(verseRef: nil) { composing = false }
@@ -97,15 +107,41 @@ struct GroupPrayersSection: View {
         case pending
     }
 
+    /// The language the prayer is really written in (the stored tag can be wrong).
+    private func sourceLang(_ prayer: PrayerRow) -> AppLang {
+        CommentRowView.actualLanguage(of: prayer.text, tagged: prayer.lang)
+    }
+
+    /// Someone else's prayer that isn't in the reader's first language.
+    private func needsTranslation(_ prayer: PrayerRow) -> Bool {
+        prayer.memberId != languages.currentMemberId && sourceLang(prayer) != readerLang
+    }
+
+    /// Saved server translation, trusted only when the stored tag was right.
+    private func storedTranslation(_ prayer: PrayerRow) -> String? {
+        guard prayer.lang == sourceLang(prayer),
+              let text = prayer.translations[readerLang.rawValue],
+              !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+        return text
+    }
+
     private func display(for prayer: PrayerRow) -> Display {
-        let isMine = prayer.memberId == languages.currentMemberId
-        // Your own words are shown as you wrote them; a one-language group never sees translation lines.
-        guard !isMine, prayer.lang != readerLang, group.isGroupMultilingual else { return .original }
-        if let translated = prayer.translations[readerLang.rawValue],
-           !translated.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            return .translated(translated)
-        }
+        // Your own words are shown as you wrote them.
+        guard needsTranslation(prayer) else { return .original }
+        if let text = storedTranslation(prayer) ?? deviceTranslations[prayer.id] { return .translated(text) }
+        if translatingOnDevice.contains(prayer.id) { return .pending }
         return library.isAwaitingTranslation(prayer, groupLanguages: group.groupLanguages) ? .pending : .original
+    }
+
+    private func translateMissing() async {
+        for prayer in prayers where needsTranslation(prayer)
+            && storedTranslation(prayer) == nil && deviceTranslations[prayer.id] == nil {
+            translatingOnDevice.insert(prayer.id)
+            let out = await translator.translate([prayer.text], from: sourceLang(prayer).translationLanguage,
+                                                 to: readerLang)
+            translatingOnDevice.remove(prayer.id)
+            if let text = out.first ?? nil, !text.isEmpty { deviceTranslations[prayer.id] = text }
+        }
     }
 
     private func row(_ prayer: PrayerRow) -> some View {
@@ -177,7 +213,7 @@ struct GroupPrayersSection: View {
             EmptyView()
         case .translated:
             HStack(spacing: 8) {
-                Text(LibraryStrings.t(.machineTranslated, readerLang, prayer.lang.displayName))
+                Text(LibraryStrings.t(.machineTranslated, readerLang, sourceLang(prayer).displayName))
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -220,4 +256,5 @@ struct GroupPrayersSection: View {
     .environment(GroupStore())
     .environment(AppRouter())
     .environment(LibraryStore())
+    .environment(ContentTranslator())
 }

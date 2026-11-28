@@ -66,6 +66,9 @@ struct PlanDayView: View {
                 }
                 .buttonStyle(.plain)
 
+                // Plans friends shared, in whatever language they wrote them (translated on open).
+                SharedPlansCard(lang: lang)
+
                 if let source = plan.source {
                     sourceFooter(plan: plan, source: source)
                 }
@@ -123,7 +126,7 @@ struct PlanDayView: View {
 
         // Tapping the plan title opens the plan overview + step-by-step reader.
         if let readingPlan = ReadingPlanLibrary.readingPlan(for: plan.id) {
-            NavigationLink { PlanDetailView(plan: readingPlan) } label: { content }
+            NavigationLink { TranslatedPlanView(plan: readingPlan) } label: { content }
                 .buttonStyle(.plain)
         } else {
             content

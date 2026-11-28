@@ -7,6 +7,8 @@ struct ValleyApp: App {
     @State private var languageStore = LanguageProfileStore()
     /// Shared live state for the group's canonical plan (Plan tab + Group Talk).
     @State private var groupStore = GroupStore()
+    /// Translates content written in any language (e.g. a shared Spanish plan) into the reader's.
+    @State private var contentTranslator = ContentTranslator()
     @Environment(\.scenePhase) private var scenePhase
 
     init() {
@@ -22,8 +24,12 @@ struct ValleyApp: App {
     var body: some Scene {
         WindowGroup {
             RootTabView()
+                // Hands the translator an on-device Apple Translation session (and shows iOS's
+                // "download language" sheet the first time a language pair is needed).
+                .contentTranslationHost()
                 .environment(languageStore)
                 .environment(groupStore)
+                .environment(contentTranslator)
                 // App chrome follows the reader's primary language (falls back to English
                 // for any string without a translation in Localizable.xcstrings).
                 .environment(\.locale, languageStore.profile.primary.locale)

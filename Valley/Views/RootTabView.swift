@@ -122,4 +122,5 @@ extension PassageRef {
         .environment(LanguageProfileStore(defaults: UserDefaults(suiteName: "preview") ?? .standard))
         .environment(GroupStore())
         .environment(LibraryStore())
+        .environment(ContentTranslator())
 }

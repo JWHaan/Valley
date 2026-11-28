@@ -25,6 +25,9 @@ protocol GroupBackend: AnyObject, Sendable {
     /// Replaces the stored translations of a comment that went out without them.
     func updateCommentTranslations(id: UUID, translations: [String: String]) async throws
     func translate(text: String, sourceLang: AppLang, targetLangs: [AppLang]) async throws -> [String: String]
+    /// Same Edge Function, but the source can be any BCP-47 language ("es", "fr", "ko"…), e.g. a
+    /// plan someone shared in a language this app doesn't otherwise support.
+    func translate(text: String, sourceTag: String, targetLangs: [AppLang]) async throws -> [String: String]
     /// Streams live changes. Call `cancel()` on the returned token when the view goes away.
     /// `onSubscribed` fires when the channel joins, and again each time it rejoins after a
     /// dropped connection; events from while it was down are lost, so the caller should re-fetch.
@@ -195,13 +198,17 @@ final class SupabaseService: GroupBackend {
     }
 
     func translate(text: String, sourceLang: AppLang, targetLangs: [AppLang]) async throws -> [String: String] {
+        try await translate(text: text, sourceTag: sourceLang.rawValue, targetLangs: targetLangs)
+    }
+
+    func translate(text: String, sourceTag: String, targetLangs: [AppLang]) async throws -> [String: String] {
         struct Request: Encodable {
             let text: String
             let source_lang: String
             let target_langs: [String]
         }
         struct Response: Decodable { let translations: [String: String] }
-        let request = Request(text: text, source_lang: sourceLang.rawValue, target_langs: targetLangs.map(\.rawValue))
+        let request = Request(text: text, source_lang: sourceTag, target_langs: targetLangs.map(\.rawValue))
         let response: Response = try await client.functions.invoke(
             "translate",
             options: FunctionInvokeOptions(body: request)
@@ -399,6 +406,10 @@ final class LocalDemoBackend: GroupBackend, @unchecked Sendable {
 
     func translate(text: String, sourceLang: AppLang, targetLangs: [AppLang]) async throws -> [String: String] {
         [:] // No LLM offline; readers see the original text.
+    }
+
+    func translate(text: String, sourceTag: String, targetLangs: [AppLang]) async throws -> [String: String] {
+        [:]
     }
 
     func subscribeToGroup(

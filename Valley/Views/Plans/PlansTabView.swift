@@ -145,6 +145,11 @@ struct PlansTabView: View {
                     .padding(.horizontal, ValleyTheme.margin)
                     .padding(.top, 20)
             }
+
+            // Plans friends shared in whatever language they wrote them (Kynaston, #4).
+            SharedPlansCard(lang: lang)
+                .padding(.horizontal, ValleyTheme.margin)
+                .padding(.top, 28)
         }
     }
 
@@ -260,7 +265,8 @@ struct PlansTabView: View {
         switch route {
         case .detail(let id):
             if let plan = ReadingPlanLibrary.readingPlan(for: id) {
-                PlanDetailView(plan: plan)
+                // Translated on open if it isn't written in the reader's language (Kynaston, #4).
+                TranslatedPlanView(plan: plan)
             } else {
                 PlanDayView()
             }

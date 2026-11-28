@@ -98,7 +98,12 @@ struct PlanDetailView: View {
     private var primaryButton: some View {
         Button {
             if !isActive {
-                withAnimation { group.selectPlan(PlanCatalog.plan(id: plan.canonicalPlanId)) }
+                // Only group plans can become the group's plan. A plan someone shared with you
+                // (not in PlanCatalog) just opens; PlanCatalog.plan(id:) would otherwise fall back
+                // to "I Have a New Name" and silently switch the whole group.
+                if PlanCatalog.all.contains(where: { $0.id == plan.canonicalPlanId }) {
+                    withAnimation { group.selectPlan(PlanCatalog.plan(id: plan.canonicalPlanId)) }
+                }
                 open(plan.days[0])
             } else {
                 open(nextDay)
