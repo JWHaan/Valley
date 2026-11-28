@@ -37,6 +37,7 @@ struct TranslatedPlanView: View {
 }
 
 /// Quiet one-line bar: "Translating from Spanish… 4/18" → "Translated from Spanish · View original".
+/// If some texts failed (the rest translated), Try again sits beside View original.
 struct TranslationBanner: View {
     let sourceName: String
     let progress: ContentTranslator.PlanProgress?
@@ -64,50 +65,60 @@ struct TranslationBanner: View {
                 Text(showOriginal ? PlanStrings.t(.writtenIn, lang, sourceName)
                                   : PlanStrings.t(.translatedFrom, lang, sourceName))
                 Spacer(minLength: 4)
+                if let progress, progress.failed > 0, !showOriginal {
+                    Button(PlanStrings.t(.retry, lang), action: onRetry)
+                        .fontWeight(.semibold)
+                }
                 Button(PlanStrings.t(showOriginal ? .showTranslation : .viewOriginal, lang)) {
-                    withAnimation(.easeInOut(duration: 0.25)) { showOriginal.toggle() }
+                    withValleyAnimation { showOriginal.toggle() }
                 }
                 .fontWeight(.semibold)
             }
         }
         .font(.footnote)
-        .foregroundStyle(.secondary)
+        .foregroundStyle(ValleyTheme.metaText)
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(.bar)
         .overlay(alignment: .bottom) { Divider() }
-        .animation(.easeInOut(duration: 0.25), value: progress)
+        .valleyAnimation(value: progress)
     }
 }
 
 /// "Shared with you" card on the Plan tab: plans friends sent, in whatever language they wrote them.
+/// Only multilingual readers see the plan's language on the card; inside the plan, the banner
+/// always says where the translation came from.
 struct SharedPlansCard: View {
     let lang: AppLang
 
     @Environment(ContentTranslator.self) private var translator
+    @Environment(LanguageProfileStore.self) private var languages
 
     var body: some View {
         let plan = SharedPlanData.plan
-        let sourceName = plan.languages.first.map { ContentTranslator.displayName(of: $0, in: lang) }
+        let sourceName = languages.isMultilingual
+            ? plan.languages.first.map { ContentTranslator.displayName(of: $0, in: lang) }
+            : nil
 
         VStack(alignment: .leading, spacing: 10) {
             Text(PlanStrings.t(.sharedWithYou, lang).uppercased())
                 .font(.caption.weight(.semibold))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(ValleyTheme.metaText)
 
             NavigationLink {
                 TranslatedPlanView(plan: plan)
             } label: {
                 HStack(spacing: 12) {
                     Circle()
-                        .fill(Color.accentColor.opacity(0.15))
+                        .fill(ValleyTheme.accentSoft)
                         .frame(width: 40, height: 40)
                         .overlay {
                             Text(String(SharedPlanData.sharedBy.prefix(1)))
                                 .font(.headline)
-                                .foregroundStyle(Color.accentColor)
+                                .foregroundStyle(ValleyTheme.accentText)
                         }
+                        .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 2) {
                         // Shows the translated title once the plan has been opened and translated.
                         Text(translator.text(plan.title, in: lang))
@@ -121,7 +132,7 @@ struct SharedPlansCard: View {
                             }
                         }
                         .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(ValleyTheme.metaText)
                     }
                     Spacer()
                     Image(systemName: "chevron.right")
@@ -131,7 +142,7 @@ struct SharedPlansCard: View {
                 .padding()
                 .background(Color(.secondarySystemBackground), in: .rect(cornerRadius: 14))
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.valleyPress)
         }
     }
 }

@@ -72,7 +72,7 @@ struct PlanDayView: View {
             }
             .padding(.horizontal, 20)
             .padding(.bottom, 100)
-            .animation(.spring(duration: 0.35), value: group.lastError)
+            .valleyAnimation(value: group.lastError)
         }
         .safeAreaInset(edge: .bottom) {
             completeButton(day: day.day, isDone: isDone)
@@ -208,7 +208,7 @@ struct PlanDayView: View {
             Picker(PlanStrings.t(.choosePlan, lang), selection: Binding(
                 get: { current.id },
                 set: { id in
-                    withAnimation(.spring(duration: 0.3)) { group.selectPlan(PlanCatalog.plan(id: id)) }
+                    withValleyAnimation { group.selectPlan(PlanCatalog.plan(id: id)) }
                 }
             )) {
                 ForEach(PlanCatalog.all) { plan in
@@ -245,7 +245,7 @@ struct PlanDayView: View {
         .padding(.horizontal, 20)
         .padding(.vertical, 10)
         .background(.bar)
-        .animation(.spring(duration: 0.35), value: isDone)
+        .valleyAnimation(value: isDone)
     }
 }
 
@@ -260,7 +260,7 @@ private struct DayPicker: View {
             HStack(spacing: 8) {
                 ForEach(days, id: \.self) { day in
                     Button {
-                        withAnimation(.spring(duration: 0.3)) { selection = day }
+                        withValleyAnimation(ValleyMotion.quick) { selection = day }
                     } label: {
                         Text("\(day)")
                             .font(.subheadline.weight(.semibold))
