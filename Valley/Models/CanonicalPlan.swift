@@ -10,6 +10,8 @@ struct CanonicalPlan: Identifiable, Sendable {
     let id: String                       // canonical_plan_id, e.g. "i-have-a-new-name-7d"
     let titles: [AppLang: String]
     let days: [PlanDay]
+    /// Set for plans adapted from a published YouVersion plan (attribution + link back).
+    var source: PlanSource? = nil
 
     func title(for lang: AppLang) -> String {
         titles[lang] ?? titles[.en] ?? id
@@ -24,12 +26,22 @@ struct PlanDay: Identifiable, Sendable {
     let day: Int
     let passage: PassageRef
     let variants: [AppLang: PlanVariant]
+    /// Extra readings for the day, shown under the main passage card.
+    var alsoRead: [PassageRef] = []
     var id: Int { day }
 
     /// Falls back to English if a language variant is missing.
     func variant(for lang: AppLang) -> PlanVariant {
         variants[lang] ?? variants[.en]!
     }
+}
+
+/// Where an adapted plan came from. We keep the original plan's outline (day titles and
+/// scripture) with credit; the devotional text in Valley is our own.
+struct PlanSource: Sendable {
+    let publisher: String
+    let publisherURL: URL
+    let youVersionURL: URL
 }
 
 struct PlanVariant: Sendable {
@@ -70,6 +82,7 @@ struct GroupMember: Codable, Identifiable, Hashable, Sendable {
 
 struct MemberProgress: Codable, Hashable, Sendable {
     let memberId: UUID
+    let planId: String
     let day: Int
     let completedAt: Date
     let readLang: AppLang
@@ -77,14 +90,34 @@ struct MemberProgress: Codable, Hashable, Sendable {
     enum CodingKeys: String, CodingKey {
         case day
         case memberId = "member_id"
+        case planId = "plan_id"
         case completedAt = "completed_at"
         case readLang = "read_lang"
+    }
+
+    init(memberId: UUID, planId: String, day: Int, completedAt: Date, readLang: AppLang) {
+        self.memberId = memberId
+        self.planId = planId
+        self.day = day
+        self.completedAt = completedAt
+        self.readLang = readLang
+    }
+
+    init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        memberId = try c.decode(UUID.self, forKey: .memberId)
+        // Rows written before the plan_id migration belong to the original plan.
+        planId = try c.decodeIfPresent(String.self, forKey: .planId) ?? SeedPlanData.canonicalPlanId
+        day = try c.decode(Int.self, forKey: .day)
+        completedAt = try c.decode(Date.self, forKey: .completedAt)
+        readLang = try c.decode(AppLang.self, forKey: .readLang)
     }
 }
 
 struct GroupComment: Codable, Identifiable, Hashable, Sendable {
     let id: UUID
     let groupId: UUID
+    let planId: String
     let day: Int
     let verseRef: String?
     let authorId: UUID
@@ -96,15 +129,17 @@ struct GroupComment: Codable, Identifiable, Hashable, Sendable {
     enum CodingKeys: String, CodingKey {
         case id, day, lang, text, translations
         case groupId = "group_id"
+        case planId = "plan_id"
         case verseRef = "verse_ref"
         case authorId = "author_id"
         case createdAt = "created_at"
     }
 
-    init(id: UUID = UUID(), groupId: UUID, day: Int, verseRef: String?, authorId: UUID,
+    init(id: UUID = UUID(), groupId: UUID, planId: String = SeedPlanData.canonicalPlanId, day: Int, verseRef: String?, authorId: UUID,
          lang: AppLang, text: String, translations: [String: String] = [:], createdAt: Date = .now) {
         self.id = id
         self.groupId = groupId
+        self.planId = planId
         self.day = day
         self.verseRef = verseRef
         self.authorId = authorId
@@ -118,6 +153,7 @@ struct GroupComment: Codable, Identifiable, Hashable, Sendable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = try c.decode(UUID.self, forKey: .id)
         groupId = try c.decode(UUID.self, forKey: .groupId)
+        planId = try c.decodeIfPresent(String.self, forKey: .planId) ?? SeedPlanData.canonicalPlanId
         day = try c.decode(Int.self, forKey: .day)
         verseRef = try c.decodeIfPresent(String.self, forKey: .verseRef)
         authorId = try c.decode(UUID.self, forKey: .authorId)
@@ -158,6 +194,15 @@ enum BookNames {
         "1PE": [.en: "1 Peter", .zhHans: "彼得前书", .ms: "1 Petrus", .ta: "1 பேதுரு"],
         "EPH": [.en: "Ephesians", .zhHans: "以弗所书", .ms: "Efesus", .ta: "எபேசியர்"],
         "REV": [.en: "Revelation", .zhHans: "启示录", .ms: "Wahyu", .ta: "வெளிப்படுத்தின விசேஷம்"],
+        "MAT": [.en: "Matthew", .zhHans: "马太福音", .ms: "Matius", .ta: "மத்தேயு"],
+        "MRK": [.en: "Mark", .zhHans: "马可福音", .ms: "Markus", .ta: "மாற்கு"],
+        "LUK": [.en: "Luke", .zhHans: "路加福音", .ms: "Lukas", .ta: "லூக்கா"],
+        "PSA": [.en: "Psalm", .zhHans: "诗篇", .ms: "Mazmur", .ta: "சங்கீதம்"],
+        "JER": [.en: "Jeremiah", .zhHans: "耶利米书", .ms: "Yeremia", .ta: "எரேமியா"],
+        "ZEP": [.en: "Zephaniah", .zhHans: "西番雅书", .ms: "Zefanya", .ta: "செப்பனியா"],
+        "MAL": [.en: "Malachi", .zhHans: "玛拉基书", .ms: "Maleakhi", .ta: "மல்கியா"],
+        "PHP": [.en: "Philippians", .zhHans: "腓立比书", .ms: "Filipi", .ta: "பிலிப்பியர்"],
+        "2TI": [.en: "2 Timothy", .zhHans: "提摩太后书", .ms: "2 Timotius", .ta: "2 தீமோத்தேயு"],
     ]
 
     static func name(_ bookId: String, lang: AppLang) -> String {

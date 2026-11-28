@@ -147,5 +147,13 @@ enum SeedPlanData {
             translations: ["en": "He knew us long before — that gives me real peace."],
             createdAt: .now.addingTimeInterval(-1800)
         ),
+        GroupComment(
+            id: UUID(uuidString: "cccccccc-0000-0000-0000-000000000101")!,
+            groupId: SeedIDs.group, planId: MeetJesusPlanData.canonicalPlanId, day: 1, verseRef: "MRK 10:14",
+            authorId: SeedIDs.ahMa, lang: .zhHans,
+            text: "耶稣把孩子抱在怀里。就像我抱孙子一样，祂也这样抱着我们。",
+            translations: ["en": "Jesus took the children in His arms. The way I hold my grandchildren, He holds us."],
+            createdAt: .now.addingTimeInterval(-1200)
+        ),
     ]
 }

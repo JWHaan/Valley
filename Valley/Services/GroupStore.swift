@@ -8,7 +8,8 @@ import Observation
 @MainActor
 @Observable final class GroupStore {
     let groupId: UUID
-    let plan: CanonicalPlan
+    /// The plan the group is reading now. Change it with `selectPlan(_:)`.
+    private(set) var plan: CanonicalPlan
     private let backend: any GroupBackend
 
     private(set) var members: [GroupMember] = []
@@ -25,12 +26,24 @@ import Observation
     @ObservationIgnored private var currentMemberId: UUID?
 
     init(groupId: UUID = SeedIDs.group,
-         plan: CanonicalPlan = SeedPlanData.plan,
+         plan: CanonicalPlan? = nil,
          backend: any GroupBackend = GroupBackends.current) {
         self.groupId = groupId
-        self.plan = plan
+        self.plan = plan ?? PlanCatalog.plan(id: UserDefaults.standard.string(forKey: Self.selectedPlanKey))
         self.backend = backend
     }
+
+    private static let selectedPlanKey = "bridgeword.selectedPlanId"
+
+    /// Switch the plan the group reads. Progress and comments are kept per plan.
+    func selectPlan(_ newPlan: CanonicalPlan) {
+        guard newPlan.id != plan.id else { return }
+        plan = newPlan
+        currentDay = 1
+        latestCheckIn = nil
+        UserDefaults.standard.set(newPlan.id, forKey: Self.selectedPlanKey)
+    }
+
 
     // MARK: Derived
 
@@ -50,7 +63,7 @@ import Observation
     }
 
     func progress(for memberId: UUID, day: Int) -> MemberProgress? {
-        progress.first { $0.memberId == memberId && $0.day == day }
+        progress.first { $0.memberId == memberId && $0.planId == plan.id && $0.day == day }
     }
 
     func isComplete(memberId: UUID, day: Int) -> Bool {
@@ -58,7 +71,7 @@ import Observation
     }
 
     func comments(forDay day: Int) -> [GroupComment] {
-        comments.filter { $0.day == day }.sorted { $0.createdAt < $1.createdAt }
+        comments.filter { $0.planId == plan.id && $0.day == day }.sorted { $0.createdAt < $1.createdAt }
     }
 
     // MARK: Lifecycle
@@ -110,12 +123,13 @@ import Observation
 
     func markDayComplete(memberId: UUID, day: Int, readLang: AppLang) async {
         // Optimistic: show the checkmark immediately.
-        let optimistic = MemberProgress(memberId: memberId, day: day, completedAt: .now, readLang: readLang)
+        let planId = plan.id
+        let optimistic = MemberProgress(memberId: memberId, planId: planId, day: day, completedAt: .now, readLang: readLang)
         apply(progress: optimistic, fromRealtime: false)
         do {
-            _ = try await backend.markDayComplete(memberId: memberId, day: day, readLang: readLang)
+            _ = try await backend.markDayComplete(memberId: memberId, planId: planId, day: day, readLang: readLang)
         } catch {
-            progress.removeAll { $0.memberId == memberId && $0.day == day }
+            progress.removeAll { $0.memberId == memberId && $0.planId == planId && $0.day == day }
             lastError = error.localizedDescription
         }
     }
@@ -125,7 +139,7 @@ import Observation
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
 
-        var comment = GroupComment(groupId: groupId, day: day, verseRef: verseRef,
+        var comment = GroupComment(groupId: groupId, planId: plan.id, day: day, verseRef: verseRef,
                                    authorId: authorId, lang: lang, text: trimmed)
         comments.append(comment)
 
@@ -146,10 +160,10 @@ import Observation
 
     private func apply(progress row: MemberProgress, fromRealtime: Bool) {
         guard members.isEmpty || members.contains(where: { $0.id == row.memberId }) else { return }
-        let isNew = !isComplete(memberId: row.memberId, day: row.day)
-        progress.removeAll { $0.memberId == row.memberId && $0.day == row.day }
+        let isNew = !progress.contains { $0.memberId == row.memberId && $0.planId == row.planId && $0.day == row.day }
+        progress.removeAll { $0.memberId == row.memberId && $0.planId == row.planId && $0.day == row.day }
         progress.append(row)
-        if fromRealtime, isNew, row.memberId != currentMemberId {
+        if fromRealtime, isNew, row.memberId != currentMemberId, row.planId == plan.id {
             latestCheckIn = row
         }
     }
