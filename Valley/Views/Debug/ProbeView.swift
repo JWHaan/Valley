@@ -26,6 +26,9 @@ struct ProbeView: View {
     @State private var runner = ProbeRunner()
     @AppStorage("valley.debug.probe.networkLabel") private var networkLabel = ""
     @AppStorage("valley.debug.probe.coldP3") private var coldP3 = true
+    /// nil = not run yet this visit.
+    @State private var selfChecks: [SelfCheckSuite]?
+    @State private var isCheckingSelf = false
 
     private var trimmedLabel: String {
         networkLabel.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -44,6 +47,7 @@ struct ProbeView: View {
                     }
                 }
                 exportCard
+                selfCheckCard
             }
             .padding(.horizontal, ValleyTheme.margin)
             .padding(.vertical, 16)
@@ -165,6 +169,59 @@ struct ProbeView: View {
         .valleyCard()
     }
 
+    /// The rules the demo leans on, checked in code on this phone: no network, nothing saved.
+    private var selfCheckCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(ProbeCopy.selfCheckHeading)
+                .font(.headline)
+            Text(ProbeCopy.selfCheckHint)
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+            Button {
+                isCheckingSelf = true
+                Task {
+                    selfChecks = await SelfCheckSuite.runAll()
+                    isCheckingSelf = false
+                }
+            } label: {
+                Label(ProbeCopy.selfCheckRun, systemImage: "checklist")
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.large)
+            .disabled(isCheckingSelf)
+            .accessibilityIdentifier("probe.selfChecks.run")
+
+            if let selfChecks {
+                let failed = selfChecks.reduce(0) { $0 + $1.check.failures.count }
+                let total = selfChecks.reduce(0) { $0 + $1.check.total }
+                Text(String(format: ProbeCopy.selfCheckTotal, total - failed, total))
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(failed == 0 ? .green : .red)
+                    .accessibilityIdentifier("probe.selfChecks.total")
+                ForEach(selfChecks) { suite in
+                    VStack(alignment: .leading, spacing: 4) {
+                        Label {
+                            Text(String(format: ProbeCopy.selfCheckSuite, suite.name, suite.check.passed, suite.check.total))
+                        } icon: {
+                            Image(systemName: suite.check.allPassed ? "checkmark.circle.fill" : "xmark.octagon.fill")
+                                .foregroundStyle(suite.check.allPassed ? .green : .red)
+                        }
+                        .font(.subheadline)
+                        ForEach(Array(suite.check.failures.enumerated()), id: \.offset) { _, failure in
+                            Text(failure)
+                                .font(.footnote)
+                                .foregroundStyle(.red)
+                        }
+                    }
+                    .accessibilityElement(children: .combine)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(ValleyTheme.margin)
+        .valleyCard()
+    }
+
     // MARK: Start
 
     private func start(_ kinds: [ProbeKind]) {
@@ -192,6 +249,78 @@ struct ProbeView: View {
             if texts.count == 10 { break }
         }
         return texts
+    }
+}
+
+// MARK: - Self-checks
+
+/// One named group of checks, run on demand from the Self-checks card. This stands in for unit
+/// tests until the project has a test target (that needs a project file change).
+private struct SelfCheckSuite: Identifiable {
+    let name: String
+    let check: SelfCheck
+    var id: String { name }
+
+    @MainActor
+    static func runAll() async -> [SelfCheckSuite] {
+        func suite(_ name: String, _ body: (inout SelfCheck) -> Void) -> SelfCheckSuite {
+            var check = SelfCheck()
+            body(&check)
+            return SelfCheckSuite(name: name, check: check)
+        }
+        return [
+            suite("Language tile (dignity + honesty)") { TranslateTarget.selfTest(into: &$0) },
+            suite("Plan names (Juan, María)") { PlanNames.selfTest(into: &$0) },
+            suite("Copyright line") { copyrightChecks(&$0) },
+            suite("Translation clean-up") { cleanUpChecks(&$0) },
+            suite("Activity summary") { ActivitySummary.selfTest(into: &$0) },
+            suite("Group rhythm") { GroupRhythm.selfTest(into: &$0) },
+            SelfCheckSuite(name: "Server queue", check: await gateChecks()),
+        ]
+    }
+
+    private static func copyrightChecks(_ check: inout SelfCheck) {
+        let csbs = "CHINESE STANDARD BIBLE©\nCopyright © 2005, 2008, 2011 by Global Bible Initiative\nAll rights reserved."
+        check.expectEqual(BibleService.copyrightLine(from: csbs),
+                          "Copyright © 2005, 2008, 2011 by Global Bible Initiative", "notice line wins")
+        check.expectEqual(BibleService.copyrightLine(from: "\n  Holy Bible  \nTEXT ©2019 Publisher\n"),
+                          "TEXT ©2019 Publisher", "then the © line")
+        check.expectEqual(BibleService.copyrightLine(from: "\nPublic domain.\nSecond line"), "Public domain.", "then the first line")
+        check.expect(BibleService.copyrightLine(from: " \n \n") == nil, "blank gives nil")
+    }
+
+    private static func cleanUpChecks(_ check: inout SelfCheck) {
+        check.expectEqual(ContentTranslator.simplified("一樣去愛"), "一样去爱", "Traditional to Simplified")
+        check.expectEqual(ContentTranslator.simplified("藉着祂的爱"), "藉着祂的爱", "藉 kept")
+        check.expectEqual(ContentTranslator.withoutGlosses("神（God）的爱", from: "God is love"), "神的爱", "gloss dropped")
+        check.expectEqual(ContentTranslator.withoutGlosses("神（Abba）的爱", from: "God is love"), "神（Abba）的爱",
+                          "other brackets kept")
+        check.expect(ContentTranslator.isWritten("யோவான் எழுதுகிறார்", inScriptOf: .ta), "Tamil is Tamil")
+        check.expect(!ContentTranslator.isWritten("நேசித்த다는", inScriptOf: .ta), "Korean drift caught")
+        check.expect(ContentTranslator.isWritten("神就是爱。BSB 1 John 4:8", inScriptOf: .zhHans), "references allowed")
+    }
+
+    /// The study aid steps ahead of plan requests in the shared queue.
+    @MainActor
+    private static func gateChecks() async -> SelfCheck {
+        final class Flag { var on = false }
+        var check = SelfCheck()
+        let gate = ServerGate(limit: 2)
+        let started = Flag()
+        await gate.acquire(for: .ta)                     // a plan request is out
+        gate.beginPriority()                             // a reader asks for a verse
+        let plan = Task { @MainActor in
+            await gate.acquire(for: .ms)
+            started.on = true
+            gate.release()
+        }
+        for _ in 0..<5 { await Task.yield() }
+        check.expect(!started.on, "no plan request starts while the study aid is out")
+        gate.endPriority()
+        await plan.value
+        check.expect(started.on, "plan requests resume after it")
+        gate.release()
+        return check
     }
 }
 
@@ -1155,5 +1284,10 @@ private enum ProbeCopy {
     static let retrySave = "Try saving again"
     static let saveFailed = "%d result(s) not saved yet: %@"
     static let drillFallbackText = "We read the same passage together and talked about it afterwards."
+    static let selfCheckHeading = "Self-checks"
+    static let selfCheckHint = "Checks the rules the demo leans on (language tile, plan names, copyright line, translation clean-up, server queue) in code on this phone. No network; nothing is saved. Not a substitute for unit tests."
+    static let selfCheckRun = "Run self-checks"
+    static let selfCheckTotal = "%d of %d passed"
+    static let selfCheckSuite = "%@: %d/%d"
 }
 #endif

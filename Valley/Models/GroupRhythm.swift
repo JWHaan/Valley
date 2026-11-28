@@ -34,18 +34,18 @@ enum GroupRhythm {
     }
 
     #if DEBUG
-    /// Asserts the W0 acceptance cases. Not called automatically.
-    static func selfTest() {
+    /// The W0 acceptance cases. Records failures instead of trapping; run from Probes > Self-checks.
+    static func selfTest(into check: inout SelfCheck) {
         func sgt(_ day: Int, _ month: Int, _ hour: Int) -> Date {
             calendar.date(from: DateComponents(year: 2026, month: month, day: day, hour: hour)) ?? groupStartDate
         }
-        assert(todayDay(planLength: 7, now: sgt(29, 11, 9)) == 1)
-        assert(todayDay(planLength: 7, now: sgt(28, 11, 9)) == 1)
-        assert(hasStarted(now: sgt(28, 11, 9)) == false)
-        assert(hasStarted(now: sgt(29, 11, 9)) == true)
-        assert(todayDay(planLength: 7, now: sgt(30, 11, 9)) == 2)
-        assert(todayDay(planLength: 7, now: sgt(10, 12, 9)) == 7)
-        assert(todayDay(planLength: 0, now: sgt(10, 12, 9)) == 1)
+        check.expect(todayDay(planLength: 7, now: sgt(29, 11, 9)) == 1, "todayDay(planLength: 7, now: sgt(29, 11, 9)) == 1")
+        check.expect(todayDay(planLength: 7, now: sgt(28, 11, 9)) == 1, "todayDay(planLength: 7, now: sgt(28, 11, 9)) == 1")
+        check.expect(hasStarted(now: sgt(28, 11, 9)) == false, "hasStarted(now: sgt(28, 11, 9)) == false")
+        check.expect(hasStarted(now: sgt(29, 11, 9)) == true, "hasStarted(now: sgt(29, 11, 9)) == true")
+        check.expect(todayDay(planLength: 7, now: sgt(30, 11, 9)) == 2, "todayDay(planLength: 7, now: sgt(30, 11, 9)) == 2")
+        check.expect(todayDay(planLength: 7, now: sgt(10, 12, 9)) == 7, "todayDay(planLength: 7, now: sgt(10, 12, 9)) == 7")
+        check.expect(todayDay(planLength: 0, now: sgt(10, 12, 9)) == 1, "todayDay(planLength: 0, now: sgt(10, 12, 9)) == 1")
     }
     #endif
 }

@@ -123,8 +123,13 @@ enum BibleService {
 
     // MARK: Version metadata (cached by the SDK's BibleVersionRepository)
 
+    /// Bounded by VerseTiming.deadline, so every caller (abbreviation, copyright, verse count)
+    /// ends in a value or nil, never an open-ended wait on slow Wi-Fi. nil = failed or timed out.
     static func version(for lang: AppLang) async -> BibleVersion? {
-        try? await BibleVersionRepository.shared.version(withId: versionId(for: lang))
+        let id = versionId(for: lang)
+        return await withDeadline(VerseTiming.deadline) { () async -> BibleVersion? in
+            try? await BibleVersionRepository.shared.version(withId: id)
+        }
     }
 
     /// e.g. "CSBS", "BSB", "IRVTam".
@@ -134,14 +139,24 @@ enum BibleService {
     }
 
     /// Short copyright line for the bottom of a passage.
-    /// The SDK exposes `copyright` (multi-line) – there is no `copyrightShort` – so we
-    /// take the first non-empty line, e.g. "CHINESE STANDARD BIBLE©".
+    /// The SDK exposes `copyright` (multi-line) – there is no `copyrightShort` – so we pick one
+    /// line with `copyrightLine(from:)`.
     static func copyrightCaption(for lang: AppLang) async -> String? {
         guard let copyright = await version(for: lang)?.copyright else { return nil }
-        return copyright
+        return copyrightLine(from: copyright)
+    }
+
+    /// The line of a version's multi-line copyright text to show under a passage: the notice that
+    /// names the holder ("Copyright © 2005… by Global Bible Initiative") when there is one, else
+    /// the first line with "©" ("CHINESE STANDARD BIBLE©"), else the first non-empty line.
+    /// nil only when the text is blank.
+    static func copyrightLine(from copyright: String) -> String? {
+        let lines = copyright
             .split(whereSeparator: \.isNewline)
             .map { $0.trimmingCharacters(in: .whitespaces) }
-            .first { !$0.isEmpty }
+            .filter { !$0.isEmpty }
+        let notice = lines.first { $0.range(of: "copyright", options: .caseInsensitive) != nil }
+        return notice ?? lines.first { $0.contains("©") } ?? lines.first
     }
 
     /// Number of verses in the chapter, from the version's book index. Used to clamp Peek's Next button.
@@ -178,6 +193,8 @@ enum BibleService {
             throw URLError(.badURL)
         }
         var request = URLRequest(url: url)
+        // URLSession's default is 60 s; no caller waits longer than VerseTiming.deadline.
+        request.timeoutInterval = VerseTiming.deadline
         if let appKey = YouVersionPlatformConfiguration.appKey {
             request.setValue(appKey, forHTTPHeaderField: "x-yvp-app-key")
         }

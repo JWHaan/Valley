@@ -1087,8 +1087,10 @@ enum LibrarySyncState: Equatable, Sendable { case live, phoneOnly, offline }
     private static func runSelfTestsOnce() {
         guard !didSelfTest else { return }
         didSelfTest = true
-        ActivitySummary.selfTest()
-        print("[LibrarySelfTest] ActivitySummary.selfTest passed")
+        // Records failures and prints them; never traps, so a stale check can't crash the demo phone.
+        var check = SelfCheck()
+        ActivitySummary.selfTest(into: &check)
+        check.report("ActivitySummary")
         Task { await LibraryStore.selfTest() }
     }
 
