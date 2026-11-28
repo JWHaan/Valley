@@ -11,6 +11,7 @@ struct PlanDayView: View {
 
     @State private var completeTrigger = 0
     @Environment(\.openURL) private var openURL
+    @ScaledMetric(relativeTo: .body) private var scriptureSize: CGFloat = 17
 
     private var lang: AppLang { languages.profile.primary }
     private var me: UUID { languages.currentMemberId }
@@ -26,7 +27,7 @@ struct PlanDayView: View {
             VStack(alignment: .leading, spacing: 20) {
                 GroupStatusBanner(lang: lang)
                 header(plan: plan, day: day)
-                ProgressStrip(day: day.day)
+                GroupProgressStrip(day: day.day)
                 DayPicker(selection: $group.currentDay, days: plan.days.map(\.day))
 
                 VStack(alignment: .leading, spacing: 10) {
@@ -93,7 +94,12 @@ struct PlanDayView: View {
             await group.start(currentMemberId: me)
         }
         .refreshable {
-            await group.refresh()
+            // Bounded like every other network wait: the spinner never outlasts the deadline.
+            let group = self.group
+            _ = await withDeadline(VerseTiming.deadline) { () async -> Bool? in
+                await group.refresh()
+                return true
+            }
         }
     }
 
@@ -130,7 +136,7 @@ struct PlanDayView: View {
     private func passageCard(day: PlanDay) -> some View {
         let reference = BibleService.bibleReference(day.passage, lang: lang)
         return VStack(alignment: .leading, spacing: 0) {
-            BibleCardView(reference: reference, fontSize: 17)
+            BibleCardView(reference: reference, fontSize: scriptureSize)
                 .id(reference) // BibleCardView keeps its reference in @State; force a fresh card per day/lang.
 
             Divider()
@@ -243,68 +249,6 @@ struct PlanDayView: View {
         .padding(.vertical, 10)
         .background(.bar)
         .animation(.spring(duration: 0.35), value: isDone)
-    }
-}
-
-// MARK: - Progress strip
-
-/// Avatars for every member with live checkmarks, plus a quiet caption when someone checks in.
-private struct ProgressStrip: View {
-    @Environment(LanguageProfileStore.self) private var languages
-    @Environment(GroupStore.self) private var group
-    let day: Int
-
-    private var lang: AppLang { languages.profile.primary }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 14) {
-                ForEach(group.members) { member in
-                    let done = group.isComplete(memberId: member.id, day: day)
-                    VStack(spacing: 4) {
-                        ZStack(alignment: .bottomTrailing) {
-                            Circle()
-                                .fill(done ? Color.accentColor.opacity(0.18) : Color.secondary.opacity(0.12))
-                                .frame(width: 44, height: 44)
-                                .overlay {
-                                    Text(member.initials)
-                                        .font(.subheadline.weight(.semibold))
-                                        .foregroundStyle(done ? Color.accentColor : .secondary)
-                                }
-                            if done {
-                                Image(systemName: "checkmark.circle.fill")
-                                    .symbolRenderingMode(.palette)
-                                    .foregroundStyle(.white, .green)
-                                    .font(.system(size: 16))
-                                    .transition(.scale.combined(with: .opacity))
-                            }
-                        }
-                        Text(member.id == languages.currentMemberId ? PlanStrings.t(.you, lang) : member.name)
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                    }
-                    .animation(.spring(duration: 0.4, bounce: 0.4), value: done)
-                }
-            }
-
-            if let checkIn = group.latestCheckIn, checkIn.day == day,
-               let member = group.member(checkIn.memberId) {
-                Text(caption(member: member, checkIn: checkIn))
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-                    .transition(.move(edge: .top).combined(with: .opacity))
-                    .id(checkIn.memberId)
-            }
-        }
-        .animation(.spring(duration: 0.35), value: group.latestCheckIn)
-    }
-
-    private func caption(member: GroupMember, checkIn: MemberProgress) -> String {
-        let finished = PlanStrings.t(.finishedDay, lang, member.name, checkIn.day)
-        // Hide the language tag entirely for a monolingual group.
-        guard group.isGroupMultilingual else { return finished }
-        return finished + " · " + PlanStrings.t(.readIn, lang, checkIn.readLang.displayName)
     }
 }
 

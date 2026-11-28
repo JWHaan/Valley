@@ -1,25 +1,19 @@
 //
 //  ReaderScreenView.swift
-//  BridgeWord
+//  Valley
 //
-//  Owner: Jiawei
-//
-//  Full-chapter reader in the user's primary language, built on the SDK's
-//  BibleReaderView.
-//
-//  - One-language readers: a completely standard reader. We pass no verse-tap
-//    handler, so the SDK's own behaviour (verse actions / sign-in prompt) is kept.
-//  - Multilingual readers: tapping a verse opens PeekSheetView (the same verse in
-//    the heart language) as a native medium-height sheet. The reader stays mounted
-//    underneath, so its scroll position never moves; swipe down to return.
+//  Full-chapter reader in the user's primary language, built on the SDK's BibleReaderView.
+//  Tapping a verse opens Valley's own verse action sheet (VerseActionSheet) for every reader.
+//  The reader stays mounted underneath, so its scroll position never moves.
 //
 //  Notes on SDK 5.7.0:
-//  - There is no `.verseActions(_:)` modifier (PR #310 is not in this release).
-//    `onVerseTap:` is the supported hook. To check a future version, type
-//    `BibleReaderView(...).verseActions` in Xcode and see if it autocompletes.
-//  - We tried a floating "Peek in 简体中文" pill over the reader, but the reader's
-//    text view takes taps even through SwiftUI overlays, so the pill was unreliable.
-//    Tap-to-peek is direct instead.
+//  - There is no `.verseActions(_:)` modifier; `onVerseTap:` is the supported hook.
+//  - The SDK captures `onVerseTap` once, when the reader's view model is created, so the
+//    reader is rebuilt (`.id`) only when the primary language changes.
+//  - The SDK draws no underline for a tapped verse when a handler is passed. The selection is
+//    not marked in the reader: `BibleReaderNavigation.focusReference` dims the chapter, has no
+//    public way to clear it when the sheet closes, and clearing it via `request(_:)` scrolls
+//    the reader. The sheet's own title names the verse instead.
 //
 
 import SwiftUI
@@ -30,9 +24,16 @@ struct ReaderScreenView: View {
     let initialRef: PassageRef
 
     @Environment(LanguageProfileStore.self) private var profileStore
+    @Environment(AppRouter.self) private var router
+    @Environment(LibraryStore.self) private var library
 
-    /// Non-nil while the Peek sheet is open.
-    @State private var peekedRef: PassageRef?
+    /// The verse the action sheet is about. nil closes the sheet.
+    @State private var selectedRef: PassageRef?
+    @State private var showActions = false
+    @State private var nav = BibleReaderNavigation()
+    /// Chapter of the most recent tap. Outlives the sheet, so Listen keeps the chapter the
+    /// reader is on after the sheet closes. Reset when the reader is rebuilt.
+    @State private var lastTappedChapter: PassageRef?
 
     init(initialRef: PassageRef) {
         self.initialRef = initialRef
@@ -40,42 +41,107 @@ struct ReaderScreenView: View {
 
     private var profile: LanguageProfile { profileStore.profile }
 
-    /// Heart language we can actually show (Malay has no licensed Bible yet, so no Peek for it).
-    private var peekLanguage: AppLang? {
-        guard profile.isMultilingual,
-              let heart = profile.heart,
-              BibleService.hasNativeVersion(for: heart),
-              // e.g. primary Malay (falls back to BSB) + heart English: same text twice, so no Peek.
-              BibleService.versionId(for: heart) != BibleService.versionId(for: profile.primary) else { return nil }
-        return heart
+    /// Chapter for Listen. BibleReaderNavigation exposes only `pendingRequest` (what the host asked
+    /// for, not what the reader shows), and the SDK keeps the shown chapter internal, so the best
+    /// host-side signal is the chapter of the last tapped verse, else the chapter the reader opened on.
+    private var chapterRef: PassageRef {
+        (selectedRef ?? lastTappedChapter ?? initialRef).chapterOnly
     }
 
     var body: some View {
-        BibleReaderView(
-            reference: BibleService.bibleReference(initialRef, lang: profile.primary),
-            onVerseTap: verseTapHandler,
-            showsFullChapter: true
+        let primary = profile.primary
+        // The handler is always set and never branches on the profile: the SDK captures it once,
+        // and it asserts `onVerseTap != nil || isSignInEnabled`.
+        let reader = BibleReaderView(
+            reference: BibleService.bibleReference(initialRef, lang: primary),
+            onVerseTap: { ref in
+                let tapped = PassageRef(ref)
+                selectedRef = tapped
+                lastTappedChapter = tapped.chapterOnly
+                showActions = true
+            },
+            showsFullChapter: true,
+            readerNavigation: nav
         )
-        .usingNavigationStack(.shared)
-        // The SDK captures onVerseTap once, when the reader's view model is created.
-        // So rebuild the reader when the primary language OR Peek availability changes
-        // (e.g. demo persona switch Sarah -> Wei, both with English as primary).
-        .id("\(profile.primary.rawValue)|\(peekLanguage?.rawValue ?? "none")")
-        .sheet(item: $peekedRef) { ref in
-            PeekSheetView(ref: ref)
-        }
-        .onChange(of: peekLanguage) { _, newValue in
-            if newValue == nil { peekedRef = nil }
-        }
-    }
 
-    /// nil keeps the SDK's default tap behaviour for one-language readers.
-    /// The SDK asserts that either a handler is given or sign-in is enabled, so
-    /// we pass a no-op handler when sign-in is turned off.
-    private var verseTapHandler: ((BibleReference) -> Void)? {
-        if peekLanguage != nil {
-            return { reference in peekedRef = PassageRef(reference) }
-        }
-        return YouVersionPlatformConfiguration.isSignInEnabled ? nil : { _ in }
+        (BibleService.hasNativeVersion(for: primary)
+            ? reader
+            : reader.chapterHeader { descriptor in MalayChapterHeader(descriptor: descriptor, lang: primary) })
+            .usingNavigationStack(.shared)
+            // Keyed on the primary language only: a heart-language change must not rebuild the
+            // reader. The Bible tab adds its own outer `.id(router.bibleEpoch)`.
+            .id(primary.rawValue)
+            .onAppear { library.repaintHighlights() }
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    ListenButton(chapter: chapterRef, lang: primary)
+                }
+            }
+            .safeAreaInset(edge: .bottom) { ListenBar() }
+            .sheet(isPresented: $showActions, onDismiss: { selectedRef = nil }) {
+                if let selectedRef {
+                    VerseActionSheet(ref: selectedRef, onClose: { showActions = false })
+                }
+            }
+            .onChange(of: selectedRef) { _, new in
+                if new == nil { showActions = false }
+            }
+            .onChange(of: profileStore.profile) {
+                // Persona switch or language change: close the sheet so stale data never shows.
+                selectedRef = nil
+                lastTappedChapter = nil
+                ListenController.shared.stop()
+            }
+            .onChange(of: router.dismissTransientSheets) {
+                showActions = false
+                ListenController.shared.stop()
+            }
     }
+}
+
+// MARK: - Malay notice (F4)
+
+/// Chapter header shown only when the primary language has no licensed Bible (Malay today).
+/// A child view with its own state, because the reader captures its inputs once.
+private struct MalayChapterHeader: View {
+    let descriptor: BibleChapterDescriptor
+    let lang: AppLang
+
+    /// Abbreviation of the version actually shown (BSB for Malay), "BSB" until loaded.
+    @State private var abbr = "BSB"
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Label(VerseActionStrings.t(.noLicensed, lang, lang.displayName, abbr), systemImage: "info.circle")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Text(verbatim: "\(descriptor.bookName) \(descriptor.chapterLabel)")
+                .font(.title2.weight(.bold))
+                .foregroundStyle(.primary)
+                .accessibilityAddTraits(.isHeader)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(16)
+        .accessibilityElement(children: .combine)
+        .task(id: lang) {
+            let start = lang
+            let loaded: String? = await withDeadline(VerseTiming.deadline) {
+                await BibleService.abbreviation(for: start)
+            }
+            if !Task.isCancelled, start == lang, let loaded, !loaded.isEmpty {
+                abbr = loaded
+            }
+        }
+    }
+}
+
+#Preview {
+    NavigationStack {
+        ReaderScreenView(initialRef: .demoPassage)
+    }
+    .environment(LanguageProfileStore())
+    .environment(GroupStore())
+    .environment(AppRouter())
+    .environment(LibraryStore())
 }
