@@ -43,6 +43,10 @@ struct ValleyApp: App {
             if phase == .active {
                 Task { await groupStore.appBecameActive() }
             }
+            // Save finished translations now rather than in a moment: the app may not come back.
+            if phase == .background {
+                contentTranslator.saveNow()
+            }
         }
     }
 }

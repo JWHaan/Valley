@@ -20,6 +20,9 @@ import Translation
 //  2. The Supabase `translate` Edge Function (LLM), through `TranslationService` (the same call
 //     Group Talk uses): covers pairs Apple doesn't support (e.g. Tamil) or hasn't downloaded.
 // If both fail, readers simply see the original text.
+//
+// Finished translations and the reading choices are saved to one file (see SavedTranslations at
+// the bottom), so after a relaunch a plan opens in the language it was read in, already translated.
 
 @MainActor
 @Observable
@@ -29,9 +32,10 @@ final class ContentTranslator {
     private var cache: [String: String] = [:]
     /// Plans currently being translated, keyed "planId|lang", with progress for the banner.
     private(set) var progress: [String: PlanProgress] = [:]
-    /// The language each plan is read in from its translate button, by plan id (absent = the
-    /// reader's own). Kept with the translations, so the next day of the plan opens in it too.
-    var readingChoice: [String: LanguageTag] = [:]
+    /// The language each plan is read in from its translate button (absent = the reader's own),
+    /// keyed "memberId|planId". Kept with the translations, so the next day of the plan opens in
+    /// it too. Per member, so switching demo persona doesn't hand one persona's choice to another.
+    private var readingChoices: [String: LanguageTag] = [:]
 
     /// Read by `ContentTranslationHost`; setting or invalidating it runs the on-device engine.
     var sessionConfiguration: TranslationSession.Configuration?
@@ -53,8 +57,40 @@ final class ContentTranslator {
     @ObservationIgnored private var planTasks: [String: Task<Void, Never>] = [:]
     @ObservationIgnored private let serverGate = ServerGate(limit: 4)
 
-    init(backend: any GroupBackend = GroupBackends.current) {
+    /// Where translations are saved (nil = memory only).
+    @ObservationIgnored private let fileURL: URL?
+    /// When each savable cache entry was last used: the file keeps the newest `maxSavedEntries`.
+    @ObservationIgnored private var lastUsed: [String: Int] = [:]
+    @ObservationIgnored private var useCount = 0
+    @ObservationIgnored private var needsSave = false
+    /// True until the saved file has been read, so a save can't overwrite it with less.
+    @ObservationIgnored private var isRestoring = false
+    @ObservationIgnored private var saveTask: Task<Void, Never>?
+    static let maxSavedEntries = 2000
+
+    init(backend: any GroupBackend = GroupBackends.current,
+         fileURL: URL? = ContentTranslator.defaultFileURL) {
         self.backend = backend
+        self.fileURL = fileURL
+        restoreSaved()
+    }
+
+    // MARK: - Reading choice
+
+    /// The language `member` reads plan `planId` in from its translate button (nil = their own).
+    func readingChoice(for planId: String, member: UUID) -> LanguageTag? {
+        readingChoices[Self.choiceKey(planId, member)]
+    }
+
+    func setReadingChoice(_ tag: LanguageTag?, for planId: String, member: UUID) {
+        let key = Self.choiceKey(planId, member)
+        guard readingChoices[key] != tag else { return }
+        readingChoices[key] = tag
+        scheduleSave()
+    }
+
+    nonisolated private static func choiceKey(_ planId: String, _ member: UUID) -> String {
+        member.uuidString.lowercased() + "|" + planId
     }
 
     // MARK: - The core function
@@ -103,7 +139,7 @@ final class ContentTranslator {
         }
 
         for (i, value) in results.enumerated() where value != nil && value != texts[i] {
-            cache[key(target, sourceTag, texts[i])] = value
+            if let value { remember(value, for: key(target, sourceTag, texts[i]), in: target) }
         }
         return results
     }
@@ -441,6 +477,85 @@ final class ContentTranslator {
         }
     }
 
+    // MARK: - Saved translations
+
+    /// Application Support/Valley/translations.json
+    nonisolated static var defaultFileURL: URL? {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?
+            .appendingPathComponent("Valley", isDirectory: true)
+            .appendingPathComponent("translations.json", isDirectory: false)
+    }
+
+    /// Caches a finished translation. A clean one (every letter in the target's script) is saved
+    /// too; a drifted answer is kept for this session only, so the next launch tries it again.
+    private func remember(_ value: String, for key: String, in target: AppLang) {
+        let isNew = cache[key] != value
+        cache[key] = value
+        guard Self.isWritten(value, inScriptOf: target) else {
+            lastUsed[key] = nil
+            return
+        }
+        useCount += 1
+        lastUsed[key] = useCount
+        if isNew { scheduleSave() }
+    }
+
+    /// Reads the saved file off the main thread, then adds what it holds.
+    private func restoreSaved() {
+        guard let fileURL else { return }
+        isRestoring = true
+        Task { [weak self] in
+            let saved = await withCheckedContinuation { continuation in
+                SavedTranslations.queue.async { continuation.resume(returning: SavedTranslations.read(from: fileURL)) }
+            }
+            self?.restore(saved)
+        }
+    }
+
+    /// Anything translated or picked before the file was read wins over the file.
+    private func restore(_ saved: SavedTranslations?) {
+        defer {
+            isRestoring = false
+            if needsSave { scheduleSave() }
+        }
+        guard let saved else { return }
+        var restored = cache
+        for (offset, entry) in saved.entries.enumerated() where restored[entry.key] == nil {
+            restored[entry.key] = entry.value
+            lastUsed[entry.key] = offset - saved.entries.count   // older than anything this session
+        }
+        cache = restored
+        readingChoices.merge(saved.readingChoices) { current, _ in current }
+    }
+
+    /// Saves a couple of seconds after the first change, so a plan arriving in batches is a few
+    /// writes, not one per text.
+    private func scheduleSave() {
+        guard fileURL != nil else { return }
+        needsSave = true
+        guard saveTask == nil else { return }
+        saveTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(2))
+            guard !Task.isCancelled else { return }
+            self?.saveNow()
+        }
+    }
+
+    /// Writes the newest `maxSavedEntries` translations and the reading choices, if anything
+    /// changed. Also called when the app goes to the background.
+    func saveNow() {
+        saveTask?.cancel()
+        saveTask = nil
+        guard needsSave, !isRestoring, let fileURL else { return }
+        needsSave = false
+        let keys = lastUsed.sorted { $0.value < $1.value }.suffix(Self.maxSavedEntries).map(\.key)
+        let saved = SavedTranslations(
+            entries: keys.compactMap { key in cache[key].map { SavedTranslations.Entry(key: key, value: $0) } },
+            readingChoices: readingChoices
+        )
+        SavedTranslations.queue.async { saved.write(to: fileURL) }
+    }
+
     // MARK: - Helpers
 
     /// "zh-Hans" and "zh" (or "es-ES" and "es") name the same source, so normalise the tag.
@@ -514,6 +629,52 @@ private final class ServerGate {
         }
         let next = waiting.firstIndex { $0.lang == focus } ?? 0
         waiting.remove(at: next).continuation.resume()
+    }
+}
+
+// MARK: - Saved translations file
+
+/// Application Support/Valley/translations.json: the clean finished translations (the newest
+/// `ContentTranslator.maxSavedEntries`) and each member's reading choice per plan. A missing,
+/// unreadable or other-format file reads as empty and is replaced by the next save.
+private struct SavedTranslations: Codable, Sendable {
+    /// Bump when this layout changes: a file in another format is discarded.
+    static let currentFormat = 1
+    /// Bump when a text would now translate differently (the `translate` function's prompt or
+    /// model, or the clean-up in ContentTranslator: `simplified`, `withoutGlosses`, the script
+    /// check), so translations made the old way are dropped. Reading choices are kept.
+    static let currentEngine = 1
+    /// Reads and writes in order, off the main thread.
+    static let queue = DispatchQueue(label: "valley.translations-file", qos: .utility)
+
+    struct Entry: Codable, Sendable {
+        let key: String
+        let value: String
+    }
+
+    var format = SavedTranslations.currentFormat
+    var engine = SavedTranslations.currentEngine
+    /// Oldest first.
+    var entries: [Entry]
+    var readingChoices: [String: LanguageTag]
+
+    static func read(from url: URL) -> SavedTranslations? {
+        guard let data = try? Data(contentsOf: url),
+              var saved = try? JSONDecoder().decode(SavedTranslations.self, from: data),
+              saved.format == currentFormat else { return nil }
+        if saved.engine != currentEngine { saved.entries = [] }
+        return saved
+    }
+
+    func write(to url: URL) {
+        do {
+            let data = try JSONEncoder().encode(self)
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(),
+                                                    withIntermediateDirectories: true)
+            try data.write(to: url, options: .atomic)
+        } catch {
+            print("[BridgeWord] Could not save translations: \(error.localizedDescription)")
+        }
     }
 }
 

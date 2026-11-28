@@ -20,11 +20,13 @@ struct DailyReaderView: View {
     private var lang: AppLang { languages.profile.primary }
 
     /// Language the day is shown in from the translate button (nil = the reader's own). Picked
-    /// once per plan: Day 2 opens in the language Day 1 was read in.
-    private var readIn: LanguageTag? { translator.readingChoice[model.plan.id] }
+    /// once per plan, per member: Day 2 (and the next launch) opens in the language Day 1 was read in.
+    private var readIn: LanguageTag? {
+        translator.readingChoice(for: model.plan.id, member: languages.currentMemberId)
+    }
     private var readInBinding: Binding<LanguageTag?> {
-        Binding(get: { translator.readingChoice[model.plan.id] },
-                set: { translator.readingChoice[model.plan.id] = $0 })
+        Binding(get: { translator.readingChoice(for: model.plan.id, member: languages.currentMemberId) },
+                set: { translator.setReadingChoice($0, for: model.plan.id, member: languages.currentMemberId) })
     }
     // The Bilingual pill is replaced by the translate button (PlanTranslateMenu), which shows
     // the whole day in one chosen language instead.
