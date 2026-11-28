@@ -2,37 +2,34 @@
 //  ReaderScreenView.swift
 //  BridgeWord
 //
-//  Owner: Jiawei
+//  Owner: Jiawei (inline Peek: Kynaston)
 //
-//  Full-chapter reader in the user's primary language, built on the SDK's
-//  BibleReaderView.
+//  Full-chapter reader in the user's primary language.
 //
-//  - One-language readers: a completely standard reader. We pass no verse-tap
-//    handler, so the SDK's own behaviour (verse actions / sign-in prompt) is kept.
-//  - Multilingual readers: tapping a verse opens PeekSheetView (the same verse in
-//    the heart language) as a native medium-height sheet. The reader stays mounted
-//    underneath, so its scroll position never moves; swipe down to return.
+//  - One-language readers: the standard YouVersion reader (SDK BibleReaderView), completely
+//    unchanged. We pass no verse-tap handler, so the SDK's own behaviour (its verse actions
+//    drawer / sign-in prompt) is kept.
+//  - Multilingual readers: InlinePeekReaderView. Tapping a verse opens a YouVersion-style
+//    drawer (highlight colours, Copy, Share) with a "Peek in 简体中文" tile; Peek drops the
+//    same verse in the heart language inline, right under the tapped verse, so the reader
+//    never leaves their place.
 //
 //  Notes on SDK 5.7.0:
 //  - There is no `.verseActions(_:)` modifier (PR #310 is not in this release).
 //    `onVerseTap:` is the supported hook. To check a future version, type
 //    `BibleReaderView(...).verseActions` in Xcode and see if it autocompletes.
-//  - We tried a floating "Peek in 简体中文" pill over the reader, but the reader's
-//    text view takes taps even through SwiftUI overlays, so the pill was unreliable.
-//    Tap-to-peek is direct instead.
+//  - BibleReaderView draws the whole chapter in one text view and takes every tap, so nothing
+//    can be placed between its verses. That's why inline Peek uses its own reader built from
+//    the SDK's BibleTextView (see InlinePeekReaderView).
 //
 
 import SwiftUI
-import UIKit
 import YouVersionPlatform
 
 struct ReaderScreenView: View {
     let initialRef: PassageRef
 
     @Environment(LanguageProfileStore.self) private var profileStore
-
-    /// Non-nil while the Peek sheet is open.
-    @State private var peekedRef: PassageRef?
 
     init(initialRef: PassageRef) {
         self.initialRef = initialRef
@@ -51,31 +48,27 @@ struct ReaderScreenView: View {
     }
 
     var body: some View {
-        BibleReaderView(
-            reference: BibleService.bibleReference(initialRef, lang: profile.primary),
-            onVerseTap: verseTapHandler,
-            showsFullChapter: true
-        )
-        .usingNavigationStack(.shared)
-        // The SDK captures onVerseTap once, when the reader's view model is created.
-        // So rebuild the reader when the primary language OR Peek availability changes
-        // (e.g. demo persona switch Sarah -> Wei, both with English as primary).
-        .id("\(profile.primary.rawValue)|\(peekLanguage?.rawValue ?? "none")")
-        .sheet(item: $peekedRef) { ref in
-            PeekSheetView(ref: ref)
-        }
-        .onChange(of: peekLanguage) { _, newValue in
-            if newValue == nil { peekedRef = nil }
+        if let peekLanguage {
+            InlinePeekReaderView(initialRef: initialRef, peekLanguage: peekLanguage)
+                // Fresh reader when the persona / languages change.
+                .id("\(profile.primary.rawValue)|\(peekLanguage.rawValue)")
+        } else {
+            standardReader
         }
     }
 
-    /// nil keeps the SDK's default tap behaviour for one-language readers.
-    /// The SDK asserts that either a handler is given or sign-in is enabled, so
-    /// we pass a no-op handler when sign-in is turned off.
-    private var verseTapHandler: ((BibleReference) -> Void)? {
-        if peekLanguage != nil {
-            return { reference in peekedRef = PassageRef(reference) }
-        }
-        return YouVersionPlatformConfiguration.isSignInEnabled ? nil : { _ in }
+    /// One-language readers: the standard YouVersion reader, unchanged.
+    private var standardReader: some View {
+        BibleReaderView(
+            reference: BibleService.bibleReference(initialRef, lang: profile.primary),
+            // nil keeps the SDK's default tap behaviour. The SDK asserts that either a handler is
+            // given or sign-in is enabled, so pass a no-op handler when sign-in is turned off.
+            onVerseTap: YouVersionPlatformConfiguration.isSignInEnabled ? nil : { _ in },
+            showsFullChapter: true
+        )
+        .usingNavigationStack(.shared)
+        // The SDK captures onVerseTap once, when the reader's view model is created,
+        // so rebuild the reader when the reading language changes.
+        .id(profile.primary.rawValue)
     }
 }
