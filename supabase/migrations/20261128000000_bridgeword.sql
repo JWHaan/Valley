@@ -77,32 +77,32 @@ begin
   end if;
 end $$;
 
--- ---------------------------------------------------------------- seed (IDs match SeedIDs in CanonicalPlan.swift)
+-- ---------------------------------------------------------------- seed (IDs match DemoPersona.swift (Evan, source of truth))
 
 insert into public.groups (id, canonical_plan_id, name) values
-  ('11111111-1111-1111-1111-111111111111', 'i-have-a-new-name-7d', 'Tan Family Cell Group')
+  ('00000000-0000-0000-0000-0000000000a1', 'i-have-a-new-name-7d', 'Tan Family Cell Group')
 on conflict (id) do nothing;
 
 insert into public.members (id, group_id, name, primary_lang, heart_lang) values
-  ('aaaaaaaa-0000-0000-0000-000000000001', '11111111-1111-1111-1111-111111111111', 'Sarah', 'en',      null),
-  ('aaaaaaaa-0000-0000-0000-000000000002', '11111111-1111-1111-1111-111111111111', 'Wei',   'en',      'zh-Hans'),
-  ('aaaaaaaa-0000-0000-0000-000000000003', '11111111-1111-1111-1111-111111111111', 'Ah Ma', 'zh-Hans', null)
+  ('11111111-1111-1111-1111-111111111111', '00000000-0000-0000-0000-0000000000a1', 'Sarah', 'en',      null),
+  ('22222222-2222-2222-2222-222222222222', '00000000-0000-0000-0000-0000000000a1', 'Wei',   'en',      'zh-Hans'),
+  ('33333333-3333-3333-3333-333333333333', '00000000-0000-0000-0000-0000000000a1', 'Ah Ma', 'zh-Hans', null)
 on conflict (id) do nothing;
 
 insert into public.comments (id, group_id, day, verse_ref, author_id, lang, text, translations, created_at) values
-  ('cccccccc-0000-0000-0000-000000000001', '11111111-1111-1111-1111-111111111111', 1, 'ROM 8:28',
-   'aaaaaaaa-0000-0000-0000-000000000001', 'en',
+  ('cccccccc-0000-0000-0000-000000000001', '00000000-0000-0000-0000-0000000000a1', 1, 'ROM 8:28',
+   '11111111-1111-1111-1111-111111111111', 'en',
    'Needed this today. Work has been a lot, but He is working all things together.',
    '{"zh-Hans": "今天正需要这句话。工作很忙，但祂正在使万事互相效力。"}'::jsonb,
    now() - interval '1 hour'),
-  ('cccccccc-0000-0000-0000-000000000002', '11111111-1111-1111-1111-111111111111', 1, 'ROM 8:28',
-   'aaaaaaaa-0000-0000-0000-000000000002', 'zh-Hans',
+  ('cccccccc-0000-0000-0000-000000000002', '00000000-0000-0000-0000-0000000000a1', 1, 'ROM 8:28',
+   '22222222-2222-2222-2222-222222222222', 'zh-Hans',
    '祂早就认识我们，这让我很安心。',
    '{"en": "He knew us long before — that gives me real peace."}'::jsonb,
    now() - interval '30 minutes')
 on conflict (id) do nothing;
 
 -- ---------------------------------------------------------------- demo reset (run before each rehearsal)
--- delete from public.progress where member_id in (select id from public.members where group_id = '11111111-1111-1111-1111-111111111111');
--- delete from public.comments where group_id = '11111111-1111-1111-1111-111111111111'
+-- delete from public.progress where member_id in (select id from public.members where group_id = '00000000-0000-0000-0000-0000000000a1');
+-- delete from public.comments where group_id = '00000000-0000-0000-0000-0000000000a1'
 --   and id not in ('cccccccc-0000-0000-0000-000000000001','cccccccc-0000-0000-0000-000000000002');

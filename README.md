@@ -26,13 +26,38 @@ iOS app built on the [YouVersion Platform SDK for Swift](https://github.com/youv
    cp AppKey.sample.swift Valley/AppKey.swift
    ```
 
-3. Open `Valley/AppKey.swift` and paste the app key in place of `PASTE_YOUR_APP_KEY_HERE`.
+3. Open `Valley/AppKey.swift` and fill in:
+   - `key`: the YouVersion app key (replaces `PASTE_YOUR_APP_KEY_HERE`)
+   - `supabaseURL` / `supabaseAnonKey`: the team Supabase project (anon key only, ask Kynaston)
 
-4. Open `Valley.xcodeproj` in Xcode. The first open resolves the
-   `platform-sdk-swift` Swift package automatically (version 5.7.x, pinned in
+   Already had an `AppKey.swift` from before? Re-copy the sample. Older copies are
+   missing the Supabase fields and fail with `type 'ValleyAppKey' has no member 'supabaseURL'`.
+
+4. Open `Valley.xcodeproj` in Xcode. The first open resolves the Swift packages
+   automatically (`platform-sdk-swift` 5.7.x and `supabase-swift` 2.x, pinned in
    `Package.resolved`).
 
 5. Select the **Valley** scheme, pick any iOS simulator, press `Cmd+R`.
+
+### Running on your own iPhone (free Apple ID, no paid account)
+
+1. Xcode → Settings → Accounts → `+` → sign in with your Apple ID.
+2. Select the **Valley** target → Signing & Capabilities → Team: *Your Name (Personal Team)*.
+   If Xcode complains the bundle ID is taken, change it to something unique like
+   `com.valley.app.<yourname>`. **Don't commit that change**: discard it in
+   `project.pbxproj` before you commit.
+3. Plug in the iPhone, trust the Mac, and enable Developer Mode
+   (Settings → Privacy & Security → Developer Mode, then reboot).
+4. Pick the iPhone as the run destination and press `Cmd+R`.
+5. First launch only: on the iPhone go to Settings → General → VPN & Device Management →
+   trust your developer profile. Builds stay installed for 7 days.
+
+### Demo tools
+
+- **Shake the phone** (or triple-tap *Version* in Settings) to open the hidden demo sheet:
+  switch between Sarah (EN only), Wei (EN + 中文) and Ah Ma (中文 only), replay onboarding,
+  or open the original SDK sample screens (the Bible card there is the app-key smoke test).
+- In the simulator, shake is Device → Shake (`Ctrl+Cmd+Z`).
 
 Building before step 3 fails with `cannot find 'ValleyAppKey' in scope` — that means
 you skipped the key file.
@@ -42,8 +67,17 @@ you skipped the key file.
 ```
 Valley.xcodeproj/      Xcode project (open this)
 Valley/                App source — folder-synced, drop files in and they build
-  ValleyApp.swift      App entry point, SDK configuration, root TabView
-  AppKey.swift         (gitignored) the real app key — create it per setup above
+  ValleyApp.swift      App entry point, SDK configuration, injects LanguageProfileStore
+  AppKey.swift         (gitignored) app key + Supabase creds, create it per setup above
+  Models/
+    LanguageProfile.swift  AppLang, LanguageProfile, LanguageProfileStore (shared contract, Evan)
+    DemoPersona.swift      Seeded persona + group UUIDs (match these in Supabase seed SQL)
+  Views/
+    RootTabView.swift      Plan / Read / Settings tabs, onboarding cover, demo sheet
+    OnboardingView.swift   "Which languages do you live in?"
+    SettingsView.swift     The only place languages can be changed
+    DemoPersonaSheet.swift Hidden persona switcher + shake detection
+  Services/, Data/       (Jiawei / Kynaston) BibleService, SupabaseService, seed plan data
   NavigateView.swift   Examples: driving the reader programmatically
   Votd*.swift          Verse of the Day views
   CardView.swift       Bible text in a card layout
@@ -84,21 +118,17 @@ It works **offline out of the box** (in-memory `LocalDemoBackend`, no translatio
    supabase functions deploy translate
    supabase secrets set OPENAI_API_KEY=sk-...
    ```
-3. **Swift package**: Xcode → File → Add Package Dependencies →
-   `https://github.com/supabase/supabase-swift.git` (Up to Next Major from 2.0.0) → product **Supabase**
-   → target Valley. (Code is behind `#if canImport(Supabase)`, so it builds either way.)
-4. **Config**: `cp SupabaseConfig.sample.plist Valley/SupabaseConfig.plist` and fill in the project URL +
-   anon key (gitignored).
+3. **Swift package**: already added to the project by Evan (`supabase-swift`, product Supabase).
+4. **Config**: put the project URL + anon key in `Valley/AppKey.swift` (`supabaseURL`, `supabaseAnonKey`;
+   template in `AppKey.sample.swift`, gitignored).
 
-Console prints `using LocalDemoBackend` if step 3 or 4 is missing.
+Console prints `using LocalDemoBackend` while those are still placeholders.
 
-**Demo persona switcher:** triple-tap the plan title on the Plan tab (Sarah / Wei / Ah Ma).
-Temporary until Evan's E2 lands.
+**Demo persona switcher:** Evan's `DemoPersonaSheet` (shake the phone, or triple-tap the version
+row in Settings). Seed UUIDs in the SQL match `DemoPersona.swift`.
 
 | File | Owner | Notes |
 |---|---|---|
 | `Models/CanonicalPlan.swift`, `Data/SeedPlanData.swift` | Kynaston | plan + Supabase row models, fixed seed UUIDs |
 | `Services/SupabaseService.swift`, `GroupStore.swift`, `TranslationService.swift` | Kynaston | backend protocol, live + offline, realtime |
 | `Views/PlanDayView.swift`, `GroupFeedView.swift`, `CommentRowView.swift`, `PlanStrings.swift` | Kynaston | UI strings follow the *profile* language |
-| `Models/LanguageProfile.swift` | Evan | contract stub, replace with E2 |
-| `Services/BibleService.swift` | Jiawei | contract stub, every language = BSB 3034 until J1 |

@@ -8,6 +8,7 @@
 
 /* Begin PBXBuildFile section */
 		BA99841E2E56810C001BCD75 /* YouVersionPlatform in Frameworks */ = {isa = PBXBuildFile; productRef = BA99841D2E56810C001BCD75 /* YouVersionPlatform */; };
+		CA0000032E56810C001BCD75 /* Supabase in Frameworks */ = {isa = PBXBuildFile; productRef = CA0000022E56810C001BCD75 /* Supabase */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -28,6 +29,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				BA99841E2E56810C001BCD75 /* YouVersionPlatform in Frameworks */,
+				CA0000032E56810C001BCD75 /* Supabase in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -71,6 +73,7 @@
 			name = Valley;
 			packageProductDependencies = (
 				BA99841D2E56810C001BCD75 /* YouVersionPlatform */,
+				CA0000022E56810C001BCD75 /* Supabase */,
 			);
 			productName = Valley;
 			productReference = 509A68372E0CB1EE00B0F85E /* Valley.app */;
@@ -106,6 +109,7 @@
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
 				BA99841C2E56810C001BCD75 /* XCRemoteSwiftPackageReference "platform-sdk-swift" */,
+				CA0000012E56810C001BCD75 /* XCRemoteSwiftPackageReference "supabase-swift" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 509A68382E0CB1EE00B0F85E /* Products */;
@@ -353,6 +357,14 @@
 				minimumVersion = 5.7.0;
 			};
 		};
+		CA0000012E56810C001BCD75 /* XCRemoteSwiftPackageReference "supabase-swift" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/supabase/supabase-swift.git";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 2.55.0;
+			};
+		};
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
@@ -360,6 +372,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = BA99841C2E56810C001BCD75 /* XCRemoteSwiftPackageReference "platform-sdk-swift" */;
 			productName = YouVersionPlatform;
+		};
+		CA0000022E56810C001BCD75 /* Supabase */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = CA0000012E56810C001BCD75 /* XCRemoteSwiftPackageReference "supabase-swift" */;
+			productName = Supabase;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

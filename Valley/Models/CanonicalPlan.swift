@@ -137,13 +137,14 @@ struct GroupComment: Codable, Identifiable, Hashable, Sendable {
     }
 }
 
-// MARK: - Fixed seed IDs (must match supabase/migrations seed SQL)
+// MARK: - Fixed seed IDs
+// Evan's DemoPersona is the source of truth; supabase/migrations seed SQL uses the same UUIDs.
 
 enum SeedIDs {
-    static let group = UUID(uuidString: "11111111-1111-1111-1111-111111111111")!
-    static let sarah = UUID(uuidString: "aaaaaaaa-0000-0000-0000-000000000001")!
-    static let wei   = UUID(uuidString: "aaaaaaaa-0000-0000-0000-000000000002")!
-    static let ahMa  = UUID(uuidString: "aaaaaaaa-0000-0000-0000-000000000003")!
+    static let group = DemoPersona.groupId
+    static let sarah = DemoPersona.sarah.memberId
+    static let wei   = DemoPersona.wei.memberId
+    static let ahMa  = DemoPersona.ahMa.memberId
 }
 
 // MARK: - Localised passage labels

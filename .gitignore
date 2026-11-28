@@ -24,7 +24,5 @@ DerivedData/
 *.swp
 *~.nib
 
-# Supabase client config (URL + anon key) — copy SupabaseConfig.sample.plist into Valley/
-Valley/SupabaseConfig.plist
 supabase/.temp/
 supabase/.env

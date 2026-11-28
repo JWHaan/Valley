@@ -10,7 +10,6 @@ struct PlanDayView: View {
     @Environment(GroupStore.self) private var group
 
     @State private var completeTrigger = 0
-    @State private var showsPersonaSwitcher = false
 
     private var lang: AppLang { languages.profile.primary }
     private var me: UUID { languages.currentMemberId }
@@ -69,13 +68,9 @@ struct PlanDayView: View {
         .navigationTitle(PlanStrings.t(.planTab, lang))
         .navigationBarTitleDisplayMode(.inline)
         .sensoryFeedback(.success, trigger: completeTrigger)
-        .confirmationDialog(PlanStrings.t(.switchPersona, lang), isPresented: $showsPersonaSwitcher) {
-            ForEach(DemoPersona.allCases) { persona in
-                Button(persona.label) {
-                    languages.apply(persona)
-                    group.setCurrentMember(persona.memberId)
-                }
-            }
+        // Evan's DemoPersonaSheet (shake / Settings) changes the member; keep the group in sync.
+        .onChange(of: languages.currentMemberId) { _, newId in
+            group.setCurrentMember(newId)
         }
         .task {
             await group.start(currentMemberId: me)
@@ -96,9 +91,6 @@ struct PlanDayView: View {
                 .font(.largeTitle.weight(.bold))
         }
         .padding(.top, 8)
-        .contentShape(.rect)
-        // Hidden demo persona switcher (temporary until Evan's E2 RootTabView lands).
-        .onTapGesture(count: 3) { showsPersonaSwitcher = true }
     }
 
     private func passageCard(day: PlanDay) -> some View {
@@ -110,11 +102,11 @@ struct PlanDayView: View {
             Divider()
 
             NavigationLink {
-                PlanChapterReader(reference: BibleReference(
-                    versionId: reference.versionId,
+                // Jiawei's reader (with Peek for multilingual readers), opened at the day's first verse.
+                ReaderScreenView(initialRef: PassageRef(
                     bookId: day.passage.bookId,
                     chapter: day.passage.chapter,
-                    verse: day.passage.verseStart
+                    verse: day.passage.verseStart ?? 1
                 ))
             } label: {
                 HStack {
@@ -244,18 +236,5 @@ private struct DayPicker: View {
                 }
             }
         }
-    }
-}
-
-// MARK: - Full chapter
-
-/// Temporary full-chapter destination. Jiawei's ReaderScreenView (with Peek) replaces
-/// this during Evan's E3 integration.
-struct PlanChapterReader: View {
-    let reference: BibleReference
-
-    var body: some View {
-        BibleReaderView(reference: reference, showsFullChapter: true)
-            .usingNavigationStack(.shared) // keep the host Back button
     }
 }

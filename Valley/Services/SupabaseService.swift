@@ -7,7 +7,7 @@ import Supabase
 //
 // `GroupBackend` is what the views talk to. Two implementations:
 //  - `SupabaseService`  — live Postgres + Realtime + Edge Functions (needs the
-//    supabase-swift package AND a bundled SupabaseConfig.plist).
+//    supabase-swift package AND the Supabase URL/key in AppKey.swift).
 //  - `LocalDemoBackend` — in-memory, single-device fallback so the app always
 //    runs, e.g. before the package is added or if venue Wi-Fi dies.
 //
@@ -41,7 +41,7 @@ enum GroupBackends {
         if let config = SupabaseConfig.load() {
             return SupabaseService(config: config)
         }
-        print("[BridgeWord] SupabaseConfig.plist missing or empty — using LocalDemoBackend.")
+        print("[BridgeWord] Supabase URL/key not set in AppKey.swift — using LocalDemoBackend.")
         #else
         print("[BridgeWord] supabase-swift package not added — using LocalDemoBackend.")
         #endif
@@ -51,19 +51,17 @@ enum GroupBackends {
 
 // MARK: - Config
 
-/// Reads `SupabaseConfig.plist` (gitignored) from the app bundle.
-/// Copy `SupabaseConfig.sample.plist` from the repo root into `Valley/` and fill it in.
+/// Reads the Supabase URL + anon key from `ValleyAppKey` in the gitignored AppKey.swift
+/// (template: AppKey.sample.swift). Placeholder values mean "not configured".
 struct SupabaseConfig: Sendable {
     let url: URL
     let anonKey: String
 
     static func load() -> SupabaseConfig? {
-        guard let fileURL = Bundle.main.url(forResource: "SupabaseConfig", withExtension: "plist"),
-              let data = try? Data(contentsOf: fileURL),
-              let dict = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any],
-              let urlString = dict["SUPABASE_URL"] as? String,
-              let url = URL(string: urlString), url.host != nil,
-              let key = dict["SUPABASE_ANON_KEY"] as? String,
+        let urlString = ValleyAppKey.supabaseURL
+        let key = ValleyAppKey.supabaseAnonKey
+        guard let url = URL(string: urlString), let host = url.host,
+              !host.hasPrefix("YOUR_PROJECT_REF"),
               !key.isEmpty, !key.hasPrefix("PASTE_")
         else { return nil }
         return SupabaseConfig(url: url, anonKey: key)

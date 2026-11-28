@@ -1,18 +1,17 @@
 import Foundation
 import Observation
 
-// OWNER: Evan (Lane C).
-// This is a minimal implementation of the shared contract so Kynaston's and
-// Jiawei's lanes compile and run. Evan: replace freely with E2, but keep the
-// public shape (AppLang, LanguageProfile, LanguageProfileStore.profile /
-// .currentMemberId) unchanged — other lanes depend on it.
+// MARK: - Shared contract (Evan owns). Tell Evan before changing anything in this file.
 
 enum AppLang: String, CaseIterable, Codable, Identifiable, Sendable {
     case en = "en"
     case zhHans = "zh-Hans"
     case ms = "ms"
     case ta = "ta"
+
     var id: String { rawValue }
+
+    /// Name of the language written in that language (used in pickers).
     var displayName: String {
         switch self {
         case .en: "English"
@@ -21,81 +20,121 @@ enum AppLang: String, CaseIterable, Codable, Identifiable, Sendable {
         case .ta: "தமிழ்"
         }
     }
+
+    /// English name, handy as a secondary caption under `displayName`.
+    var englishName: String {
+        switch self {
+        case .en: "English"
+        case .zhHans: "Chinese (Simplified)"
+        case .ms: "Malay"
+        case .ta: "Tamil"
+        }
+    }
+
+    var locale: Locale { Locale(identifier: rawValue) }
 }
 
 struct LanguageProfile: Codable, Equatable, Sendable {
     var primary: AppLang
-    var heart: AppLang? // nil = one-language reader (show ZERO multilingual UI)
+    /// nil = one-language reader. Show ZERO multilingual UI.
+    var heart: AppLang?
+
     var isMultilingual: Bool { heart != nil && heart != primary }
+
+    /// The heart language only when it differs from primary. Use this to gate Peek etc.
+    var effectiveHeart: AppLang? { isMultilingual ? heart : nil }
+
+    static let `default` = LanguageProfile(primary: .en, heart: nil)
 }
 
+// MARK: - Store
+
+/// App-wide language profile, injected at the root with `.environment(store)`.
+/// Read it in any view with `@Environment(LanguageProfileStore.self) private var languageStore`.
 @MainActor
-@Observable final class LanguageProfileStore {
+@Observable
+final class LanguageProfileStore {
     var profile: LanguageProfile {
-        didSet { save() }
-    }
-    var currentMemberId: UUID { // maps to demo persona in Supabase
-        didSet { save() }
+        didSet { persist() }
     }
 
-    private static let profileKey = "bridgeword.languageProfile"
-    private static let memberKey = "bridgeword.currentMemberId"
+    /// Maps to a member row in Supabase (see `DemoPersona`).
+    var currentMemberId: UUID {
+        didSet { persist() }
+    }
 
-    init() {
-        let defaults = UserDefaults.standard
-        if let data = defaults.data(forKey: Self.profileKey),
+    var hasCompletedOnboarding: Bool {
+        didSet { persist() }
+    }
+
+    var isMultilingual: Bool { profile.isMultilingual }
+
+    private let defaults: UserDefaults
+
+    private enum Key {
+        static let profile = "languageProfile.v1"
+        static let memberId = "currentMemberId.v1"
+        static let onboarded = "hasCompletedOnboarding.v1"
+    }
+
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+
+        if let data = defaults.data(forKey: Key.profile),
            let saved = try? JSONDecoder().decode(LanguageProfile.self, from: data) {
             profile = saved
         } else {
-            profile = DemoPersona.sarah.profile
+            profile = .default
         }
-        if let raw = defaults.string(forKey: Self.memberKey), let id = UUID(uuidString: raw) {
+
+        if let raw = defaults.string(forKey: Key.memberId), let id = UUID(uuidString: raw) {
             currentMemberId = id
         } else {
             currentMemberId = DemoPersona.sarah.memberId
         }
+
+        hasCompletedOnboarding = defaults.bool(forKey: Key.onboarded)
     }
 
-    func apply(_ persona: DemoPersona) {
+    /// Finish onboarding with the chosen languages.
+    func completeOnboarding(primary: AppLang, heart: AppLang?) {
+        profile = LanguageProfile(primary: primary, heart: heart == primary ? nil : heart)
+        currentMemberId = DemoPersona.closestMatch(for: profile).memberId
+        hasCompletedOnboarding = true
+    }
+
+    /// Change the reading language. Clears the heart language if it would now match.
+    func setPrimary(_ lang: AppLang) {
+        var next = profile
+        next.primary = lang
+        if next.heart == lang { next.heart = nil }
+        profile = next
+    }
+
+    func setHeart(_ lang: AppLang?) {
+        profile.heart = (lang == profile.primary) ? nil : lang
+    }
+
+    /// Hidden demo switcher: become one of the seeded Supabase personas.
+    func switchTo(_ persona: DemoPersona) {
         profile = persona.profile
         currentMemberId = persona.memberId
+        hasCompletedOnboarding = true
     }
 
-    private func save() {
-        let defaults = UserDefaults.standard
+    var currentPersona: DemoPersona? {
+        DemoPersona.allCases.first { $0.memberId == currentMemberId }
+    }
+
+    func resetOnboarding() {
+        hasCompletedOnboarding = false
+    }
+
+    private func persist() {
         if let data = try? JSONEncoder().encode(profile) {
-            defaults.set(data, forKey: Self.profileKey)
+            defaults.set(data, forKey: Key.profile)
         }
-        defaults.set(currentMemberId.uuidString, forKey: Self.memberKey)
-    }
-}
-
-/// The three seeded Supabase personas (fixed UUIDs match supabase/migrations seed SQL).
-enum DemoPersona: String, CaseIterable, Identifiable, Sendable {
-    case sarah, wei, ahMa
-    var id: String { rawValue }
-
-    var memberId: UUID {
-        switch self {
-        case .sarah: SeedIDs.sarah
-        case .wei: SeedIDs.wei
-        case .ahMa: SeedIDs.ahMa
-        }
-    }
-
-    var label: String {
-        switch self {
-        case .sarah: "Sarah (EN only)"
-        case .wei: "Wei (EN + 中文)"
-        case .ahMa: "Ah Ma (中文 only)"
-        }
-    }
-
-    var profile: LanguageProfile {
-        switch self {
-        case .sarah: LanguageProfile(primary: .en, heart: nil)
-        case .wei: LanguageProfile(primary: .en, heart: .zhHans)
-        case .ahMa: LanguageProfile(primary: .zhHans, heart: nil)
-        }
+        defaults.set(currentMemberId.uuidString, forKey: Key.memberId)
+        defaults.set(hasCompletedOnboarding, forKey: Key.onboarded)
     }
 }
