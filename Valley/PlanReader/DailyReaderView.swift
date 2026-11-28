@@ -8,18 +8,37 @@ struct DailyReaderView: View {
     @Environment(LanguageProfileStore.self) private var languages
     @Environment(GroupStore.self) private var group
     @Environment(\.dismiss) private var dismiss
+    @Environment(ContentTranslator.self) private var translator
 
     @State private var model: DailyReaderModel
     @State private var bilingual = BilingualSettings()
     @State private var showDayComplete = false
     @State private var stepDirection: Edge = .trailing
+    /// Language the day is shown in from the translate button (nil = the reader's own).
+    @State private var readIn: LanguageTag?
 
     init(plan: ReadingPlan, day: ReadingPlanDay) {
         _model = State(initialValue: DailyReaderModel(plan: plan, day: day))
     }
 
     private var lang: AppLang { languages.profile.primary }
-    private var secondary: AppLang? { bilingual.active(for: languages.profile) }
+    // The Bilingual pill is replaced by the translate button (PlanTranslateMenu), which shows
+    // the whole day in one chosen language instead.
+    private var secondary: AppLang? { nil }
+
+    /// The day as shown: in the reader's language, or the language picked from the button.
+    private var shownDay: ReadingPlanDay {
+        guard let readIn else { return model.day }
+        return PlanTranslateMenu.day(model.day, of: model.plan, in: readIn, for: lang, translator: translator)
+    }
+
+    /// Bible version for the Scripture step: the chosen language's, when it is an app language.
+    private var scriptureLang: AppLang { readIn.flatMap(AppLang.init(rawValue:)) ?? lang }
+
+    /// Shown to multilingual readers, and to anyone reading a plan not written in their language.
+    private var showsTranslateButton: Bool {
+        languages.profile.isMultilingual || !model.plan.languages.contains { DiscoverSame.lang($0, lang.rawValue) }
+    }
     private var isGroupPlan: Bool { group.plan.id == model.plan.canonicalPlanId }
 
     var body: some View {
@@ -38,9 +57,9 @@ struct DailyReaderView: View {
             StepIndicator(model: model, lang: lang) { index in move(to: index) }
         }
         .overlay(alignment: .topTrailing) {
-            // One-language readers see no language controls at all.
-            if languages.profile.isMultilingual {
-                BilingualPill(settings: bilingual, profile: languages.profile, uiLang: lang)
+            // One-language readers reading a plan in their own language see no language controls.
+            if showsTranslateButton {
+                PlanTranslateMenu(plan: model.plan, readIn: $readIn, uiLang: lang)
                     .padding(.trailing, 16)
                     .padding(.top, 58)
             }
@@ -64,17 +83,25 @@ struct DailyReaderView: View {
         .task(id: languages.currentMemberId) {
             bilingual.use(memberId: languages.currentMemberId)
         }
+        // Translate the plan into the picked language (cached; only missing texts are sent).
+        .task(id: readIn) {
+            guard let readIn, let app = AppLang(rawValue: readIn),
+                  !model.plan.languages.contains(where: { DiscoverSame.lang($0, readIn) }) else { return }
+            await translator.prepare(model.plan, to: app)
+        }
     }
 
     @ViewBuilder private var stepContent: some View {
         switch model.step {
         case .devotional:
-            DevotionalStepView(day: model.day, primary: lang, secondary: secondary, mode: bilingual.mode)
+            DevotionalStepView(day: shownDay, primary: lang, secondary: secondary, mode: .off)
+                .id(readIn ?? lang.rawValue)
         case .scripture(let index):
-            ScriptureStepView(reference: model.day.scripture[index], primary: lang,
-                              secondary: secondary, mode: bilingual.mode)
+            ScriptureStepView(reference: model.day.scripture[index], primary: scriptureLang,
+                              secondary: secondary, mode: .off)
+                .id(scriptureLang)
         case .talkItOver:
-            TalkItOverStepView(day: model.day, primary: lang, secondary: secondary,
+            TalkItOverStepView(day: shownDay, primary: lang, secondary: secondary,
                                showsGroupTalk: isGroupPlan)
         }
     }
