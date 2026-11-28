@@ -33,11 +33,13 @@ enum TranslateTarget: Equatable, Sendable {
     }
 
     #if DEBUG
-    /// Asserts the W0 acceptance cases. Not called automatically; run it from a debug hook.
-    static func selfTest() {
+    /// The W0 acceptance cases: the dignity rule (one-language readers get no language tile) and
+    /// the honesty rule (no licensed Bible -> study aid, never Scripture). Records failures
+    /// instead of trapping; run from Probes > Self-checks.
+    static func selfTest(into results: inout SelfCheck) {
         func check(_ primary: AppLang, _ heart: AppLang?, _ expected: TranslateTarget, line: UInt = #line) {
             let got = resolve(for: LanguageProfile(primary: primary, heart: heart))
-            assert(got == expected, "TranslateTarget(\(primary), \(String(describing: heart))) = \(got), expected \(expected)", line: line)
+            results.expectEqual(got, expected, "TranslateTarget(\(primary), \(String(describing: heart)))", line: line)
         }
         check(.en, nil, .none)                       // Sarah
         check(.zhHans, nil, .none)                   // Ah Ma
@@ -55,17 +57,17 @@ enum TranslateTarget: Equatable, Sendable {
             PassageRef(bookId: "ROM", chapter: 8, verseStart: 28, verseEnd: 30),
         ]
         for ref in samples {
-            assert(PassageRef(verseRefString: ref.usfmLabel) == ref, "round trip failed for \(ref.usfmLabel)")
+            results.expect(PassageRef(verseRefString: ref.usfmLabel) == ref, "round trip failed for \(ref.usfmLabel)")
         }
-        assert(PassageRef(verseRefString: "ROM 8:1") == PassageRef(bookId: "ROM", chapter: 8, verse: 1))
+        results.expect(PassageRef(verseRefString: "ROM 8:1") == PassageRef(bookId: "ROM", chapter: 8, verse: 1), "PassageRef(verseRefString: \"ROM 8:1\") == PassageRef(bookId: \"ROM\", chapter: 8, verse: 1)")
         for bad in ["", "ROM", "ROM x:y", "ROM 8:30-28"] {
-            assert(PassageRef(verseRefString: bad) == nil, "expected nil for \"\(bad)\"")
+            results.expect(PassageRef(verseRefString: bad) == nil, "expected nil for \"\(bad)\"")
         }
 
-        assert(AppLang.en.apiLanguageTag == "en")
-        assert(AppLang.zhHans.apiLanguageTag == "zh")
-        assert(AppLang.ms.apiLanguageTag == "ms")
-        assert(AppLang.ta.apiLanguageTag == "ta")
+        results.expect(AppLang.en.apiLanguageTag == "en", "AppLang.en.apiLanguageTag == \"en\"")
+        results.expect(AppLang.zhHans.apiLanguageTag == "zh", "AppLang.zhHans.apiLanguageTag == \"zh\"")
+        results.expect(AppLang.ms.apiLanguageTag == "ms", "AppLang.ms.apiLanguageTag == \"ms\"")
+        results.expect(AppLang.ta.apiLanguageTag == "ta", "AppLang.ta.apiLanguageTag == \"ta\"")
     }
     #endif
 }

@@ -213,8 +213,9 @@ struct ActivitySummary: Equatable, Sendable {
     }
 
     #if DEBUG
-    /// Asserts the W0 acceptance cases. Not called automatically.
-    static func selfTest() {
+    /// The W0 acceptance cases. Records failures instead of trapping (LibraryStore runs this once
+    /// per DEBUG launch and prints the result; Probes > Self-checks runs it on demand).
+    static func selfTest(into check: inout SelfCheck) {
         var cal = Calendar(identifier: .gregorian)
         cal.timeZone = TimeZone(identifier: "Asia/Singapore") ?? .current
         let now = cal.date(from: DateComponents(year: 2026, month: 11, day: 29, hour: 12)) ?? Date(timeIntervalSince1970: 1_795_924_800)
@@ -225,37 +226,37 @@ struct ActivitySummary: Equatable, Sendable {
 
         // No dates -> 0/0 and every badge locked.
         let none = run([])
-        assert(none.currentStreak == 0 && none.bestStreak == 0 && none.activeDaysThisYear == 0)
-        assert(none.earnedCount == 0)
-        assert(none == .empty)
+        check.expect(none.currentStreak == 0 && none.bestStreak == 0 && none.activeDaysThisYear == 0, "none.currentStreak == 0 && none.bestStreak == 0 && none.activeDaysThisYear == 0")
+        check.expect(none.earnedCount == 0, "none.earnedCount == 0")
+        check.expect(none == .empty, "none == .empty")
 
         // Today + yesterday -> 2.
-        assert(run([now, daysAgo(1)]).currentStreak == 2)
+        check.expect(run([now, daysAgo(1)]).currentStreak == 2, "run([now, daysAgo(1)]).currentStreak == 2")
         // Two entries on the same day count once.
-        assert(run([now, now, daysAgo(1)]).currentStreak == 2)
+        check.expect(run([now, now, daysAgo(1)]).currentStreak == 2, "run([now, now, daysAgo(1)]).currentStreak == 2")
         // Yesterday only -> 1 (today has not happened yet).
-        assert(run([daysAgo(1)]).currentStreak == 1)
+        check.expect(run([daysAgo(1)]).currentStreak == 1, "run([daysAgo(1)]).currentStreak == 1")
         // Two days ago only -> the streak has reset.
-        assert(run([daysAgo(2)]).currentStreak == 0)
+        check.expect(run([daysAgo(2)]).currentStreak == 0, "run([daysAgo(2)]).currentStreak == 0")
         // Gap resets the current streak, but the best run is kept.
         let gap = run([now, daysAgo(2), daysAgo(3), daysAgo(4), daysAgo(5)])
-        assert(gap.currentStreak == 1)
-        assert(gap.bestStreak == 4)
-        assert(gap.badges.first { $0.kind == .streak3 }?.earned == true)
-        assert(gap.badges.first { $0.kind == .streak7 }?.earned == false)
+        check.expect(gap.currentStreak == 1, "gap.currentStreak == 1")
+        check.expect(gap.bestStreak == 4, "gap.bestStreak == 4")
+        check.expect(gap.badges.first { $0.kind == .streak3 }?.earned == true, "gap.badges.first { $0.kind == .streak3 }?.earned == true")
+        check.expect(gap.badges.first { $0.kind == .streak7 }?.earned == false, "gap.badges.first { $0.kind == .streak7 }?.earned == false")
         // Seven in a row earns streak7.
-        assert(run((0..<7).map(daysAgo)).bestStreak == 7)
-        assert(run((0..<7).map(daysAgo)).badges.first { $0.kind == .streak7 }?.earned == true)
+        check.expect(run((0..<7).map(daysAgo)).bestStreak == 7, "run((0..<7).map(daysAgo)).bestStreak == 7")
+        check.expect(run((0..<7).map(daysAgo)).badges.first { $0.kind == .streak7 }?.earned == true, "run((0..<7).map(daysAgo)).badges.first { $0.kind == .streak7 }?.earned == true")
 
         // Badges follow the counts.
         var counts = ActivityCounts()
         counts.highlights = 1
         counts.planComplete = true
         let badged = run([], counts)
-        assert(badged.badges.first { $0.kind == .firstHighlight }?.earned == true)
-        assert(badged.badges.first { $0.kind == .firstNote }?.earned == false)
-        assert(badged.badges.first { $0.kind == .planComplete }?.earned == true)
-        assert(badged.earnedCount == 2)
+        check.expect(badged.badges.first { $0.kind == .firstHighlight }?.earned == true, "badged.badges.first { $0.kind == .firstHighlight }?.earned == true")
+        check.expect(badged.badges.first { $0.kind == .firstNote }?.earned == false, "badged.badges.first { $0.kind == .firstNote }?.earned == false")
+        check.expect(badged.badges.first { $0.kind == .planComplete }?.earned == true, "badged.badges.first { $0.kind == .planComplete }?.earned == true")
+        check.expect(badged.earnedCount == 2, "badged.earnedCount == 2")
     }
     #endif
 }
