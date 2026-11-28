@@ -6,6 +6,7 @@ struct SettingsView: View {
     @Environment(LanguageProfileStore.self) private var languageStore
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Binding var showDemoSwitcher: Bool
+    @AppStorage(AppAppearance.storageKey) private var appearance: AppAppearance = .light
 
     init(showDemoSwitcher: Binding<Bool>) {
         self._showDemoSwitcher = showDemoSwitcher
@@ -41,6 +42,16 @@ struct SettingsView: View {
                         Label(YouStrings.t(.languagesRow, lang), systemImage: "character.bubble")
                     }
                 }
+            }
+
+            Section(AppAppearance.sectionTitle(lang)) {
+                Picker(AppAppearance.sectionTitle(lang), selection: $appearance) {
+                    ForEach(AppAppearance.allCases) { option in
+                        Label(option.title(lang), systemImage: option.symbol).tag(option)
+                    }
+                }
+                .pickerStyle(.inline)
+                .labelsHidden()
             }
 
             Section {
