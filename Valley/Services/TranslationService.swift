@@ -33,7 +33,10 @@ enum TranslationService {
         do {
             return try await backend.translate(text: text, sourceTag: sourceTag, targetLangs: targets)
         } catch {
+            #if DEBUG
+            // DEBUG only: a request error can carry the request's URL.
             print("[BridgeWord] translate failed: \(error)")
+            #endif
             return nil
         }
     }

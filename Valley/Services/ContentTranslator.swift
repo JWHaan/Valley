@@ -322,9 +322,12 @@ final class ContentTranslator {
             if target == .zhHans { out = simplified(out) }
             if target == .zhHans || target == .ta { out = withoutGlosses(out, from: text) }
             if isWritten(out, inScriptOf: target) { return out }
+            #if DEBUG
+            // DEBUG only: the excerpt can be a member's reflection or prayer.
             let stray = strayLetters(in: out, for: target).unicodeScalars
                 .prefix(6).map { String(format: "U+%04X", $0.value) }.joined(separator: " ")
             print("[BridgeWord] translation drifted out of \(target.rawValue) script (attempt \(attempt + 1)): \(stray.isEmpty ? "a mixed-script word" : stray) in \"\(text.prefix(40))…\"")
+            #endif
             drifted = out
             lastFailed = false
         }
