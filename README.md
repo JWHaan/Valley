@@ -132,3 +132,21 @@ row in Settings). Seed UUIDs in the SQL match `DemoPersona.swift`.
 | `Models/CanonicalPlan.swift`, `Data/SeedPlanData.swift` | Kynaston | plan + Supabase row models, fixed seed UUIDs |
 | `Services/SupabaseService.swift`, `GroupStore.swift`, `TranslationService.swift` | Kynaston | backend protocol, live + offline, realtime |
 | `Views/PlanDayView.swift`, `GroupFeedView.swift`, `CommentRowView.swift`, `PlanStrings.swift` | Kynaston | UI strings follow the *profile* language |
+
+### Multiple plans ("Meet Jesus", 30 days)
+
+The Plan tab's top-right menu switches between plans in `PlanCatalog` (`Data/MeetJesusPlanData.swift`).
+"Meet Jesus" reuses the outline (day titles and scripture) of The Chosen's YouVersion plan
+[77730](https://www.bible.com/reading-plans/77730) with credit in-app. The devotionals are our own
+en / 简体中文 / ms / தமிழ் text; don't paste The Chosen's devotional text in (copyrighted).
+Progress and comments are per plan: on a live Supabase project, run
+`supabase/migrations/20261128120000_multi_plan.sql` after the base migration.
+
+### Plan overview + step-by-step reader (`Valley/PlanReader/`)
+
+Tap the plan title on the Plan tab. `PlanDetailView` (hero, progress, Start/Read Today, day list) →
+`DailyReaderView` (Devotional → each Scripture passage → Talk It Over, floating Prev / Complete / Next bar).
+The pill at the top right turns on bilingual reading: inline translation or side by side, in any second language.
+Finishing a day checks you in for the group. Schema: `ReadingPlanModels.swift` (all text is `LocalizedText`
+keyed by BCP-47 tag; scripture is references only, with verse text fetched live via the SDK). Rich Days 1–3
+content lives in `meet-jesus-days-1-3.json`; other days are adapted from `PlanCatalog`.

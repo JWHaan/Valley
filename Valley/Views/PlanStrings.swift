@@ -10,6 +10,7 @@ enum PlanStrings {
         case planTab, dayOf, markComplete, completed, readFullChapter, groupTalk
         case finishedDay, readIn, translatedFrom, viewOriginal, hideOriginal
         case placeholder, noComments, you, send, tagVerse, switchPersona
+        case alsoRead, choosePlan, daysCount, adaptedFrom, viewOnYouVersion
     }
 
     static func t(_ key: Key, _ lang: AppLang, _ args: CVarArg...) -> String {
@@ -54,6 +55,20 @@ enum PlanStrings {
             [.en: "Tag verse", .zhHans: "标记经文", .ms: "Tag ayat", .ta: "வசனத்தைக் குறி"]
         case .switchPersona:
             [.en: "Demo persona", .zhHans: "演示角色", .ms: "Persona demo", .ta: "டெமோ நபர்"]
+        case .alsoRead:
+            [.en: "Also read", .zhHans: "延伸阅读", .ms: "Baca juga", .ta: "இவற்றையும் வாசியுங்கள்"]
+        case .choosePlan:
+            [.en: "Choose a plan", .zhHans: "选择计划", .ms: "Pilih rancangan", .ta: "திட்டத்தைத் தேர்ந்தெடுங்கள்"]
+        case .daysCount:
+            [.en: "%d days", .zhHans: "%d 天", .ms: "%d hari", .ta: "%d நாட்கள்"]
+        case .adaptedFrom:
+            [.en: "Outline and readings from “%@” by %@. Reflections written by BridgeWord.",
+             .zhHans: "大纲与经文取自 %2$@ 的《%1$@》。默想内容由 BridgeWord 撰写。",
+             .ms: "Rangka dan bacaan daripada “%@” oleh %@. Renungan ditulis oleh BridgeWord.",
+             .ta: "%2$@ வழங்கிய “%1$@” திட்டத்திலிருந்து வரைவும் வேதப்பகுதிகளும். சிந்தனைகள் BridgeWord எழுதியவை."]
+        case .viewOnYouVersion:
+            [.en: "View original plan on YouVersion", .zhHans: "在 YouVersion 查看原计划",
+             .ms: "Lihat rancangan asal di YouVersion", .ta: "YouVersion-இல் மூலத் திட்டத்தைக் காண்க"]
         }
     }
 }

@@ -1,0 +1,246 @@
+{
+  "_comment": "Meet Jesus, Days 1-3. Outline (titles + readings) follows The Chosen's YouVersion plan 77730; all devotional copy and prompts are original BridgeWord text. Quotes use public-domain wording (BSB / CUV 1919 / Tamil O.V.). Native-speaker review needed for ms + ta.",
+  "days": [
+    {
+      "day": 1,
+      "title": {
+        "en": "What Is Jesus Really Like?",
+        "zh-Hans": "耶稣到底是怎样的？",
+        "ms": "Bagaimanakah Yesus Sebenarnya?",
+        "ta": "இயேசு உண்மையில் எப்படிப்பட்டவர்?"
+      },
+      "scripture": [
+        { "book": "MRK", "chapter": 10, "verseStart": 13, "verseEnd": 16 },
+        { "book": "JHN", "chapter": 1, "verseStart": 14, "verseEnd": 14 }
+      ],
+      "devotional": [
+        {
+          "id": "d1-p1", "kind": "paragraph",
+          "text": {
+            "en": "Ask ten people what Jesus was like and you may get ten different answers: a wise teacher, a strict rule-giver, a distant figure in a stained-glass window. The Gospel writers give us something better than opinions. They show us what He did when people came close.",
+            "zh-Hans": "如果你问十个人耶稣是怎样的人，可能会得到十个不同的答案：一位智慧的老师、一位严厉的立法者、彩色玻璃窗上一个遥远的身影。福音书的作者给我们的，比意见更好。他们让我们看见，当人靠近耶稣时，祂做了什么。",
+            "ms": "Tanyalah sepuluh orang bagaimana Yesus sebenarnya, dan kamu mungkin mendapat sepuluh jawapan berbeza: guru yang bijak, pemberi hukum yang tegas, atau sosok jauh pada tingkap kaca berwarna. Penulis Injil memberi kita sesuatu yang lebih baik daripada pendapat. Mereka menunjukkan apa yang Yesus lakukan apabila orang datang dekat kepada-Nya.",
+            "ta": "இயேசு எப்படிப்பட்டவர் என்று பத்து பேரிடம் கேட்டால், பத்து விதமான பதில்கள் வரலாம்: ஞானமுள்ள போதகர், கண்டிப்பான சட்டம் கொடுப்பவர், வண்ணக் கண்ணாடி ஜன்னலில் தூரத்தில் தெரியும் ஒரு உருவம். சுவிசேஷ எழுத்தாளர்கள் கருத்துகளைவிடச் சிறந்த ஒன்றைத் தருகிறார்கள். மனிதர்கள் அவருக்கு அருகில் வந்தபோது அவர் என்ன செய்தார் என்பதைக் காட்டுகிறார்கள்."
+          }
+        },
+        {
+          "id": "d1-p2", "kind": "paragraph",
+          "text": {
+            "en": "In Mark 10, parents bring their children for a blessing, and the disciples treat it as an interruption. Jesus is indignant, not at the children, but at anyone who would keep them away. Then He takes them in His arms.",
+            "zh-Hans": "在马可福音第10章，父母带着孩子来求祝福，门徒却把这当作打扰。耶稣恼怒了，不是向孩子，而是向那些要拦阻他们的人。然后，祂把孩子抱在怀里。",
+            "ms": "Dalam Markus 10, ibu bapa membawa anak-anak mereka untuk diberkati, tetapi murid-murid menganggapnya sebagai gangguan. Yesus marah, bukan kepada kanak-kanak itu, tetapi kepada sesiapa yang mahu menghalang mereka. Kemudian Dia memeluk mereka.",
+            "ta": "மாற்கு 10-இல், பெற்றோர் தங்கள் பிள்ளைகளை ஆசீர்வாதத்திற்காகக் கொண்டுவருகிறார்கள்; சீஷர்களோ அதை ஒரு இடையூறாகக் கருதுகிறார்கள். இயேசு கோபமடைகிறார்; பிள்ளைகள்மேல் அல்ல, அவர்களைத் தடுப்பவர்கள்மேல். பின்பு அவர்களை அணைத்துக்கொள்கிறார்."
+          }
+        },
+        {
+          "id": "d1-q1", "kind": "quote",
+          "reference": { "book": "JHN", "chapter": 1, "verseStart": 14, "verseEnd": 14 },
+          "text": {
+            "en": "The Word became flesh and made His dwelling among us.",
+            "zh-Hans": "道成了肉身，住在我们中间。",
+            "ms": "Firman itu telah menjadi manusia dan tinggal di antara kita.",
+            "ta": "அந்த வார்த்தை மாம்சமாகி, நமக்குள்ளே வாசம்பண்ணினார்."
+          }
+        },
+        {
+          "id": "d1-p3", "kind": "paragraph",
+          "text": {
+            "en": "That is what God is like. He did not shout instructions from far away; He came near enough to be touched. As you begin these thirty days, come the way those children did: not polished, just willing to be held.",
+            "zh-Hans": "神就是这样的。祂没有在远处高声发号施令，而是近到可以被触摸。在这三十天的开始，像那些孩子一样来到祂面前：不必光鲜体面，只要愿意被祂抱着。",
+            "ms": "Begitulah Tuhan. Dia tidak melaungkan arahan dari jauh; Dia datang cukup dekat untuk disentuh. Ketika kamu memulakan tiga puluh hari ini, datanglah seperti kanak-kanak itu: tidak perlu sempurna, cuma sudi dipeluk.",
+            "ta": "தேவன் அப்படிப்பட்டவர். அவர் தூரத்திலிருந்து கட்டளைகளைக் கூவிச் சொல்லவில்லை; தொடக்கூடிய அளவுக்கு அருகில் வந்தார். இந்த முப்பது நாட்களைத் தொடங்கும்போது, அந்தப் பிள்ளைகளைப்போல வாருங்கள்: அலங்காரம் தேவையில்லை, அணைக்கப்பட மனமிருந்தால் போதும்."
+          }
+        }
+      ],
+      "prompts": [
+        {
+          "id": "d1-r", "kind": "reflect",
+          "text": {
+            "en": "What picture of Jesus did you grow up with? Where did it come from?",
+            "zh-Hans": "你从小对耶稣有怎样的印象？这个印象是从哪里来的？",
+            "ms": "Apakah gambaran tentang Yesus yang kamu bawa sejak kecil? Dari mana datangnya?",
+            "ta": "சிறுவயதிலிருந்து இயேசுவைப் பற்றி உங்களுக்கு என்ன சித்திரம் இருந்தது? அது எங்கிருந்து வந்தது?"
+          }
+        },
+        {
+          "id": "d1-d", "kind": "discuss",
+          "text": {
+            "en": "Why do you think the disciples tried to keep the children away? Who might we keep away today?",
+            "zh-Hans": "你认为门徒为什么要拦阻孩子？今天我们可能会拦阻谁？",
+            "ms": "Mengapa agaknya murid-murid cuba menghalang kanak-kanak itu? Siapakah yang mungkin kita halang hari ini?",
+            "ta": "சீஷர்கள் ஏன் பிள்ளைகளைத் தடுக்க முயன்றார்கள் என்று நினைக்கிறீர்கள்? இன்று நாம் யாரைத் தடுக்கக்கூடும்?"
+          }
+        },
+        {
+          "id": "d1-p", "kind": "pray",
+          "text": {
+            "en": "Thank Jesus for coming near. Ask Him to show you what He is really like this month.",
+            "zh-Hans": "感谢耶稣亲近你。求祂在这个月让你看见祂真实的样子。",
+            "ms": "Bersyukurlah kepada Yesus kerana datang dekat. Mintalah Dia menunjukkan siapa Dia sebenarnya bulan ini.",
+            "ta": "அருகில் வந்ததற்காக இயேசுவுக்கு நன்றி சொல்லுங்கள். இந்த மாதம் அவர் உண்மையில் எப்படிப்பட்டவர் என்று காட்டும்படி கேளுங்கள்."
+          }
+        }
+      ]
+    },
+    {
+      "day": 2,
+      "title": {
+        "en": "Come to Me",
+        "zh-Hans": "到我这里来",
+        "ms": "Marilah kepada-Ku",
+        "ta": "என்னிடத்தில் வாருங்கள்"
+      },
+      "scripture": [
+        { "book": "MAT", "chapter": 11, "verseStart": 28, "verseEnd": 30 }
+      ],
+      "devotional": [
+        {
+          "id": "d2-p1", "kind": "paragraph",
+          "text": {
+            "en": "Most invitations come with conditions: a dress code, an RSVP, the right connections. Jesus' invitation has only one. Be tired.",
+            "zh-Hans": "大多数邀请都有条件：服装要求、回复期限、要认识对的人。耶稣的邀请只有一个条件：你累了。",
+            "ms": "Kebanyakan jemputan datang dengan syarat: kod pakaian, pengesahan kehadiran, kenalan yang betul. Jemputan Yesus hanya ada satu syarat. Kamu letih.",
+            "ta": "பெரும்பாலான அழைப்புகளுக்கு நிபந்தனைகள் உண்டு: உடை விதிமுறை, வருகை உறுதி, சரியான தொடர்புகள். இயேசுவின் அழைப்புக்கு ஒரே நிபந்தனைதான்: நீங்கள் களைத்திருக்க வேண்டும்."
+          }
+        },
+        {
+          "id": "d2-p2", "kind": "paragraph",
+          "text": {
+            "en": "A yoke was a wooden frame that joined two animals so they could share a load. Jesus is not promising a life with no work in it. He is offering to walk under the weight with you, at His pace.",
+            "zh-Hans": "轭是一个木架，把两头牲口连在一起，让它们一同分担重担。耶稣并没有应许一个毫无劳苦的人生。祂是要按着祂的步调，与你一同在重担下行走。",
+            "ms": "Kuk ialah bingkai kayu yang menyatukan dua ekor binatang supaya mereka dapat berkongsi beban. Yesus tidak menjanjikan hidup tanpa kerja. Dia menawarkan untuk berjalan di bawah beban itu bersamamu, mengikut rentak-Nya.",
+            "ta": "நுகம் என்பது இரண்டு மிருகங்களை இணைத்து, அவை சேர்ந்து பாரம் இழுக்கும்படி செய்யும் மரச்சட்டம். உழைப்பே இல்லாத வாழ்க்கையை இயேசு வாக்களிக்கவில்லை. தம்முடைய வேகத்தில், உங்களோடு சேர்ந்து அந்தப் பாரத்தின் கீழ் நடக்க முன்வருகிறார்."
+          }
+        },
+        {
+          "id": "d2-q1", "kind": "quote",
+          "reference": { "book": "MAT", "chapter": 11, "verseStart": 29, "verseEnd": 29 },
+          "text": {
+            "en": "For I am gentle and humble in heart, and you will find rest for your souls.",
+            "zh-Hans": "因为我心里柔和谦卑……这样，你们心里就必得享安息。",
+            "ms": "Kerana Aku lemah lembut dan rendah hati, dan kamu akan mendapat ketenangan bagi jiwamu.",
+            "ta": "நான் சாந்தமும் மனத்தாழ்மையுமாயிருக்கிறேன்… அப்பொழுது உங்கள் ஆத்துமாக்களுக்கு இளைப்பாறுதல் கிடைக்கும்."
+          }
+        },
+        {
+          "id": "d2-p3", "kind": "paragraph",
+          "text": {
+            "en": "Rest here is not a holiday; it is a relationship. Before you read on, name the burden you carry most, out loud if you can, and picture handing one end of it to Him.",
+            "zh-Hans": "这里的安息不是放假，而是一段关系。在继续读下去之前，说出你背负最重的担子，可以的话就说出声来，并想象把它的一端交到祂手中。",
+            "ms": "Rehat di sini bukan cuti; ia satu hubungan. Sebelum kamu membaca seterusnya, namakan beban yang paling berat kamu pikul, dengan suara jika boleh, dan bayangkan kamu menyerahkan satu hujungnya kepada-Nya.",
+            "ta": "இங்கே இளைப்பாறுதல் என்பது விடுமுறை அல்ல; அது ஒரு உறவு. தொடர்ந்து வாசிப்பதற்கு முன், நீங்கள் அதிகமாகச் சுமக்கும் பாரத்தை முடிந்தால் சத்தமாகப் பெயரிட்டு, அதன் ஒரு முனையை அவரிடம் கொடுப்பதாகக் கற்பனை செய்யுங்கள்."
+          }
+        }
+      ],
+      "prompts": [
+        {
+          "id": "d2-r", "kind": "reflect",
+          "text": {
+            "en": "What is making you most tired right now: work, family, expectations, something else?",
+            "zh-Hans": "现在最让你疲惫的是什么？工作、家庭、别人的期望，还是别的？",
+            "ms": "Apakah yang paling meletihkan kamu sekarang: kerja, keluarga, harapan orang, atau sesuatu yang lain?",
+            "ta": "இப்போது உங்களை அதிகம் களைப்படையச் செய்வது எது: வேலை, குடும்பம், எதிர்பார்ப்புகள், அல்லது வேறு ஏதாவது?"
+          }
+        },
+        {
+          "id": "d2-d", "kind": "discuss",
+          "text": {
+            "en": "What is the difference between the rest of a holiday and the rest Jesus offers?",
+            "zh-Hans": "放假得到的休息，和耶稣所赐的安息，有什么不同？",
+            "ms": "Apakah perbezaan antara rehat semasa bercuti dengan rehat yang Yesus tawarkan?",
+            "ta": "விடுமுறையில் கிடைக்கும் ஓய்வுக்கும் இயேசு தரும் இளைப்பாறுதலுக்கும் என்ன வித்தியாசம்?"
+          }
+        },
+        {
+          "id": "d2-p", "kind": "pray",
+          "text": {
+            "en": "Tell Jesus the one burden you named and ask Him to carry it with you this week.",
+            "zh-Hans": "把你说出的那个重担告诉耶稣，求祂这个星期与你一同背负。",
+            "ms": "Beritahu Yesus beban yang kamu namakan tadi dan mintalah Dia memikulnya bersamamu minggu ini.",
+            "ta": "நீங்கள் பெயரிட்ட அந்தப் பாரத்தை இயேசுவிடம் சொல்லி, இந்த வாரம் அதை உங்களோடு சுமக்கும்படி கேளுங்கள்."
+          }
+        }
+      ]
+    },
+    {
+      "day": 3,
+      "title": {
+        "en": "The Anger of Love",
+        "zh-Hans": "爱中的怒气",
+        "ms": "Kemarahan Kasih",
+        "ta": "அன்பின் கோபம்"
+      },
+      "scripture": [
+        { "book": "JHN", "chapter": 2, "verseStart": 13, "verseEnd": 17 }
+      ],
+      "devotional": [
+        {
+          "id": "d3-p1", "kind": "paragraph",
+          "text": {
+            "en": "After two days of gentleness, today's reading can feel jarring. Jesus makes a whip of cords and drives the money changers out of the temple.",
+            "zh-Hans": "经过两天的温柔，今天的经文可能让人有点不安。耶稣用绳子做了鞭子，把兑换银钱的人赶出圣殿。",
+            "ms": "Selepas dua hari tentang kelembutan, bacaan hari ini mungkin terasa mengejutkan. Yesus membuat cemeti daripada tali dan menghalau penukar wang keluar dari bait suci.",
+            "ta": "இரண்டு நாட்கள் சாந்தத்தைப் பற்றி வாசித்த பிறகு, இன்றைய பகுதி அதிர்ச்சியாகத் தோன்றலாம். இயேசு கயிறுகளால் சாட்டையைச் செய்து, காசுக்காரர்களைத் தேவாலயத்திலிருந்து துரத்துகிறார்."
+          }
+        },
+        {
+          "id": "d3-p2", "kind": "paragraph",
+          "text": {
+            "en": "The outer court was the one place where non-Jewish people could come to pray, and it had been turned into a noisy market. Jesus' anger was aimed at whatever stood between people and God. That is love with its sleeves rolled up.",
+            "zh-Hans": "外院是外邦人唯一可以来祷告的地方，却被变成了喧闹的市场。耶稣的怒气，是针对一切拦阻人亲近神的事物。这是卷起袖子行动的爱。",
+            "ms": "Halaman luar ialah satu-satunya tempat orang bukan Yahudi boleh datang berdoa, dan ia telah dijadikan pasar yang bising. Kemarahan Yesus ditujukan kepada apa sahaja yang menghalang manusia daripada Tuhan. Itulah kasih yang menyinsing lengan.",
+            "ta": "யூதரல்லாதவர்கள் வந்து ஜெபிக்கக்கூடிய ஒரே இடம் வெளிப்பிரகாரம்; அது சத்தமான சந்தையாக மாற்றப்பட்டிருந்தது. மனிதர்களுக்கும் தேவனுக்கும் இடையில் நிற்கும் எதற்கும் எதிராகவே இயேசுவின் கோபம் இருந்தது. அது சட்டையின் கைகளைச் சுருட்டிக்கொண்டு செயல்படும் அன்பு."
+          }
+        },
+        {
+          "id": "d3-q1", "kind": "quote",
+          "reference": { "book": "JHN", "chapter": 2, "verseStart": 17, "verseEnd": 17 },
+          "text": {
+            "en": "Zeal for Your house will consume Me.",
+            "zh-Hans": "我为你的殿心里焦急，如同火烧。",
+            "ms": "Cintaku untuk rumah-Mu akan menghanguskan Aku.",
+            "ta": "உம்முடைய வீட்டைக்குறித்து உண்டான பக்திவைராக்கியம் என்னைப் பட்சித்தது."
+          }
+        },
+        {
+          "id": "d3-p3", "kind": "paragraph",
+          "text": {
+            "en": "A Jesus who never got angry would not care very much. Ask Him gently today: is there anything in my life crowding out room for God, or keeping someone else from Him?",
+            "zh-Hans": "一位从不发怒的耶稣，大概也不太在乎。今天温柔地问祂：我生命中有没有什么正在挤掉神的位置，或拦阻别人亲近祂？",
+            "ms": "Yesus yang tidak pernah marah mungkin tidak begitu peduli. Tanyalah Dia dengan lembut hari ini: adakah sesuatu dalam hidupku yang menyesakkan ruang untuk Tuhan, atau menghalang orang lain daripada-Nya?",
+            "ta": "ஒருபோதும் கோபப்படாத இயேசு அதிகம் அக்கறை கொள்ளாதவராக இருப்பார். இன்று அவரிடம் மென்மையாகக் கேளுங்கள்: என் வாழ்க்கையில் தேவனுக்கான இடத்தை நெருக்கும் அல்லது மற்றவர்களை அவரிடமிருந்து தடுக்கும் ஏதாவது இருக்கிறதா?"
+          }
+        }
+      ],
+      "prompts": [
+        {
+          "id": "d3-r", "kind": "reflect",
+          "text": {
+            "en": "Does it surprise you that Jesus got angry? Why or why not?",
+            "zh-Hans": "耶稣会发怒，这让你惊讶吗？为什么？",
+            "ms": "Adakah kamu terkejut bahawa Yesus boleh marah? Mengapa?",
+            "ta": "இயேசு கோபப்பட்டார் என்பது உங்களுக்கு ஆச்சரியமாக இருக்கிறதா? ஏன்?"
+          }
+        },
+        {
+          "id": "d3-d", "kind": "discuss",
+          "text": {
+            "en": "What are some modern “market stalls” that crowd out prayer, for us or for people looking in from outside?",
+            "zh-Hans": "今天有哪些“市场摊位”挤掉了祷告，无论是对我们，还是对从外面观望的人？",
+            "ms": "Apakah “gerai pasar” zaman moden yang menyesakkan doa, bagi kita atau bagi mereka yang memerhati dari luar?",
+            "ta": "நமக்கோ, வெளியிலிருந்து பார்ப்பவர்களுக்கோ ஜெபத்தை நெருக்கும் இன்றைய “சந்தைக் கடைகள்” எவை?"
+          }
+        },
+        {
+          "id": "d3-p", "kind": "pray",
+          "text": {
+            "en": "Ask Jesus to clear space in your heart and your week for Him.",
+            "zh-Hans": "求耶稣在你的心里和你这个星期的生活中，为祂自己清出空间。",
+            "ms": "Mintalah Yesus mengosongkan ruang untuk-Nya dalam hatimu dan dalam minggumu.",
+            "ta": "உங்கள் இருதயத்திலும் இந்த வாரத்திலும் தமக்கென்று இடத்தை உண்டாக்கும்படி இயேசுவிடம் கேளுங்கள்."
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -10,6 +10,7 @@ struct PlanDayView: View {
     @Environment(GroupStore.self) private var group
 
     @State private var completeTrigger = 0
+    @Environment(\.openURL) private var openURL
 
     private var lang: AppLang { languages.profile.primary }
     private var me: UUID { languages.currentMemberId }
@@ -38,6 +39,10 @@ struct PlanDayView: View {
 
                 passageCard(day: day)
 
+                if !day.alsoRead.isEmpty {
+                    alsoReadCard(day.alsoRead)
+                }
+
                 NavigationLink {
                     GroupFeedView()
                 } label: {
@@ -58,6 +63,10 @@ struct PlanDayView: View {
                     .background(Color(.secondarySystemBackground), in: .rect(cornerRadius: 14))
                 }
                 .buttonStyle(.plain)
+
+                if let source = plan.source {
+                    sourceFooter(plan: plan, source: source)
+                }
             }
             .padding(.horizontal, 20)
             .padding(.bottom, 100)
@@ -67,6 +76,9 @@ struct PlanDayView: View {
         }
         .navigationTitle(PlanStrings.t(.planTab, lang))
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) { planMenu(current: plan) }
+        }
         .sensoryFeedback(.success, trigger: completeTrigger)
         // Evan's DemoPersonaSheet (shake / Settings) changes the member; keep the group in sync.
         .onChange(of: languages.currentMemberId) { _, newId in
@@ -82,15 +94,32 @@ struct PlanDayView: View {
 
     // MARK: Pieces
 
+    @ViewBuilder
     private func header(plan: CanonicalPlan, day: PlanDay) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
+        let content = VStack(alignment: .leading, spacing: 4) {
             Text(PlanStrings.t(.dayOf, lang, day.day, plan.days.count).uppercased())
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(.secondary)
-            Text(plan.title(for: lang))
-                .font(.largeTitle.weight(.bold))
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(plan.title(for: lang))
+                    .font(.largeTitle.weight(.bold))
+                    .multilineTextAlignment(.leading)
+                if ReadingPlanLibrary.readingPlan(for: plan.id) != nil {
+                    Image(systemName: "chevron.right")
+                        .font(.title3.weight(.semibold))
+                        .foregroundStyle(.tertiary)
+                }
+            }
         }
         .padding(.top, 8)
+
+        // Tapping the plan title opens the plan overview + step-by-step reader.
+        if let readingPlan = ReadingPlanLibrary.readingPlan(for: plan.id) {
+            NavigationLink { PlanDetailView(plan: readingPlan) } label: { content }
+                .buttonStyle(.plain)
+        } else {
+            content
+        }
     }
 
     private func passageCard(day: PlanDay) -> some View {
@@ -122,6 +151,66 @@ struct PlanDayView: View {
         }
         .background(Color(.secondarySystemBackground), in: .rect(cornerRadius: 14))
         .clipShape(.rect(cornerRadius: 14))
+    }
+
+    private func alsoReadCard(_ refs: [PassageRef]) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(PlanStrings.t(.alsoRead, lang).uppercased())
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.secondary)
+                .padding([.horizontal, .top])
+                .padding(.bottom, 4)
+            ForEach(Array(refs.enumerated()), id: \.offset) { index, ref in
+                if index > 0 { Divider().padding(.leading) }
+                NavigationLink {
+                    ReaderScreenView(initialRef: PassageRef(
+                        bookId: ref.bookId, chapter: ref.chapter, verse: ref.verseStart ?? 1
+                    ))
+                } label: {
+                    HStack {
+                        Label(ref.label(in: lang), systemImage: "text.book.closed")
+                        Spacer()
+                        Image(systemName: "chevron.right")
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(.tertiary)
+                    }
+                    .padding(.horizontal)
+                    .padding(.vertical, 12)
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .background(Color(.secondarySystemBackground), in: .rect(cornerRadius: 14))
+    }
+
+    private func sourceFooter(plan: CanonicalPlan, source: PlanSource) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(PlanStrings.t(.adaptedFrom, lang, plan.title(for: .en), source.publisher))
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+            Button(PlanStrings.t(.viewOnYouVersion, lang)) { openURL(source.youVersionURL) }
+                .font(.footnote.weight(.semibold))
+        }
+        .padding(.top, 4)
+    }
+
+    private func planMenu(current: CanonicalPlan) -> some View {
+        Menu {
+            Picker(PlanStrings.t(.choosePlan, lang), selection: Binding(
+                get: { current.id },
+                set: { id in
+                    withAnimation(.spring(duration: 0.3)) { group.selectPlan(PlanCatalog.plan(id: id)) }
+                }
+            )) {
+                ForEach(PlanCatalog.all) { plan in
+                    Text(plan.title(for: lang) + " · " + PlanStrings.t(.daysCount, lang, plan.days.count))
+                        .tag(plan.id)
+                }
+            }
+        } label: {
+            Label(PlanStrings.t(.choosePlan, lang), systemImage: "square.stack")
+        }
     }
 
     private func completeButton(day: Int, isDone: Bool) -> some View {

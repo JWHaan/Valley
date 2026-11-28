@@ -18,7 +18,7 @@ protocol GroupBackend: AnyObject, Sendable {
     func fetchMembers(groupId: UUID) async throws -> [GroupMember]
     func fetchProgress(memberIds: [UUID]) async throws -> [MemberProgress]
     func fetchComments(groupId: UUID) async throws -> [GroupComment]
-    func markDayComplete(memberId: UUID, day: Int, readLang: AppLang) async throws -> MemberProgress
+    func markDayComplete(memberId: UUID, planId: String, day: Int, readLang: AppLang) async throws -> MemberProgress
     func insertComment(_ comment: GroupComment) async throws
     func translate(text: String, sourceLang: AppLang, targetLangs: [AppLang]) async throws -> [String: String]
     /// Streams live changes. Call `cancel()` on the returned token when the view goes away.
@@ -138,10 +138,11 @@ final class SupabaseService: GroupBackend {
             .value
     }
 
-    func markDayComplete(memberId: UUID, day: Int, readLang: AppLang) async throws -> MemberProgress {
-        let row = MemberProgress(memberId: memberId, day: day, completedAt: .now, readLang: readLang)
+    func markDayComplete(memberId: UUID, planId: String, day: Int, readLang: AppLang) async throws -> MemberProgress {
+        let row = MemberProgress(memberId: memberId, planId: planId, day: day, completedAt: .now, readLang: readLang)
+        // Needs supabase/migrations/20261128120000_multi_plan.sql (plan_id in the primary key).
         try await client.from("progress")
-            .upsert(row, onConflict: "member_id,day", returning: .minimal)
+            .upsert(row, onConflict: "member_id,plan_id,day", returning: .minimal)
             .execute()
         return row
     }
@@ -238,10 +239,10 @@ final class LocalDemoBackend: GroupBackend, @unchecked Sendable {
         lock.withLock { comments }
     }
 
-    func markDayComplete(memberId: UUID, day: Int, readLang: AppLang) async throws -> MemberProgress {
-        let row = MemberProgress(memberId: memberId, day: day, completedAt: .now, readLang: readLang)
+    func markDayComplete(memberId: UUID, planId: String, day: Int, readLang: AppLang) async throws -> MemberProgress {
+        let row = MemberProgress(memberId: memberId, planId: planId, day: day, completedAt: .now, readLang: readLang)
         lock.withLock {
-            progress.removeAll { $0.memberId == memberId && $0.day == day }
+            progress.removeAll { $0.memberId == memberId && $0.planId == planId && $0.day == day }
             progress.append(row)
         }
         return row
