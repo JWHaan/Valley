@@ -57,8 +57,18 @@ struct VerseActionSheet: View {
     private var target: TranslateTarget { TranslateTarget.resolve(for: profile) }
     private var versionId: Int { BibleService.versionId(for: lang) }
 
+    /// The action row is a strip; a pushed pane needs room. The current height stays in the set
+    /// so the sheet has a valid height during a push or pop, before `.task(id: path)` moves it.
     private var detents: Set<PresentationDetent> {
-        path.isEmpty ? [Self.smallDetent] : [.medium, .large]
+        let base: Set<PresentationDetent> = path.isEmpty ? [Self.smallDetent] : [.medium, .large]
+        return base.union([selectedDetent])
+    }
+
+    /// The height a pane opens at. The licensed pane stacks both versions plus two copyright
+    /// lines, so it needs .large; the study-aid pane fits at .medium.
+    private func detent(for route: VerseSheetRoute) -> PresentationDetent {
+        if route == .other, case .studyAid = target { return .medium }
+        return .large
     }
 
     /// "Romans 8:28": the loaded label for this ref, else the local book-name table.
@@ -109,8 +119,14 @@ struct VerseActionSheet: View {
         .presentationBackgroundInteraction(.enabled(upThrough: Self.smallDetent))
         .presentationCornerRadius(ValleyTheme.sheetCornerRadius)
         .presentationDragIndicator(.visible)
-        .onChange(of: path) { _, newPath in
-            if newPath.isEmpty { selectedDetent = Self.smallDetent }
+        .task(id: path) {
+            // A height change made while the push or pop is animating is dropped (Compare stayed
+            // at the strip's 210 pt), so the new height is applied once the transition is over.
+            let next = path.last.map(detent(for:)) ?? Self.smallDetent
+            guard next != selectedDetent else { return }
+            try? await Task.sleep(for: .milliseconds(400))
+            guard !Task.isCancelled else { return }
+            selectedDetent = next
         }
         .onChange(of: ref) { _, _ in
             // A new verse always shows its action row.
@@ -274,15 +290,8 @@ struct VerseActionSheet: View {
     // MARK: Navigation
 
     private func push(_ route: VerseSheetRoute) {
-        // Same transaction: the detent set switches to [.medium, .large] together with the selection.
+        // The height follows in `.onChange(of: path)`.
         path.append(route)
-        // The licensed pane stacks both versions plus two copyright lines, so it needs .large;
-        // the study-aid pane fits at .medium.
-        if route == .other, case .studyAid = target {
-            selectedDetent = .medium
-        } else {
-            selectedDetent = .large
-        }
     }
 
     private func popRoute() {

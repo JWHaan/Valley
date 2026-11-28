@@ -33,7 +33,9 @@ Preserve theological terms accurately and use the wording Christians in Singapor
 恩典 = grace, 称义 = justified, 平安 = peace, 救恩 = salvation, 圣灵 = Holy Spirit, 祷告 = prayer.
 In Chinese use 神 (not 上帝) and 祂 for God. In Malay use "Tuhan" for God.
 Keep Bible references (e.g. "Romans 8:28") as references, localising the book name.
-Keep people's names as they are.
+Write Bible figures as that language's Bible does, whatever the source language: John/Juan is
+Yohanes in Malay, யோவான் in Tamil, 约翰 in Chinese; Peter/Pedro is Petrus, பேதுரு, 彼得.
+Keep other people's names as they are.
 Do not add commentary. Reply ONLY with a JSON object mapping each requested language code to its translation.`;
 
 const corsHeaders = {

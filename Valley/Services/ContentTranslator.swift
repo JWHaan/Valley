@@ -13,13 +13,12 @@ import Translation
 // `LocalizedText` that has no version in the reader's language is translated on the fly.
 //
 // Engines, in order:
-//  1. Apple's on-device Translation framework (iOS 18+): free, private, works offline once the
-//     language is downloaded. The first time a language pair is needed, iOS shows its own
-//     "Download languages?" sheet. Runs through `ContentTranslationHost` (a view modifier),
-//     because Apple only hands out a TranslationSession inside a SwiftUI view.
+//  1. Apple's on-device Translation framework (iOS 18+): free, private, works offline. Used only
+//     when the pair's languages are already downloaded (Settings → Apps → Translate), so iOS
+//     never stops the reader with its download sheet. Runs through `ContentTranslationHost`
+//     (a view modifier), because Apple only hands out a TranslationSession inside a SwiftUI view.
 //  2. The Supabase `translate` Edge Function (LLM), through `TranslationService` (the same call
-//     Group Talk uses): covers pairs Apple doesn't support (e.g. Tamil) or when the user
-//     declines the download.
+//     Group Talk uses): covers pairs Apple doesn't support (e.g. Tamil) or hasn't downloaded.
 // If both fail, readers simply see the original text.
 
 @MainActor
@@ -30,6 +29,9 @@ final class ContentTranslator {
     private var cache: [String: String] = [:]
     /// Plans currently being translated, keyed "planId|lang", with progress for the banner.
     private(set) var progress: [String: PlanProgress] = [:]
+    /// The language each plan is read in from its translate button, by plan id (absent = the
+    /// reader's own). Kept with the translations, so the next day of the plan opens in it too.
+    var readingChoice: [String: LanguageTag] = [:]
 
     /// Read by `ContentTranslationHost`; setting or invalidating it runs the on-device engine.
     var sessionConfiguration: TranslationSession.Configuration?
@@ -45,6 +47,11 @@ final class ContentTranslator {
     @ObservationIgnored private var jobs: [OnDeviceJob] = []
     @ObservationIgnored private var isRunningOnDevice = false
     @ObservationIgnored private var availability: [String: LanguageAvailability.Status] = [:]
+    /// Whole-plan translations in flight, keyed "planId|lang". The translator owns them, so a
+    /// reader switching language (which cancels the view's task) doesn't throw away the requests
+    /// already sent; they finish and land in the cache.
+    @ObservationIgnored private var planTasks: [String: Task<Void, Never>] = [:]
+    @ObservationIgnored private let serverGate = ServerGate(limit: 4)
 
     init(backend: any GroupBackend = GroupBackends.current) {
         self.backend = backend
@@ -70,8 +77,10 @@ final class ContentTranslator {
             results[$0] == nil && !texts[$0].trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         }
 
-        // 1. On-device (Apple Translation).
-        if !missing.isEmpty, await onDeviceStatus(from: source, to: target) != .unsupported {
+        // 1. On-device (Apple Translation), only once its languages are on the phone. A pair that
+        //    still needs a download makes iOS cover the reader with a download sheet, and the day
+        //    stays untranslated until someone answers it, so the server takes those instead.
+        if !missing.isEmpty, await onDeviceStatus(from: source, to: target) == .installed {
             if let out = await onDevice(missing.map { texts[$0] }, from: source, to: target.translationLanguage) {
                 for (i, value) in zip(missing, out) { results[i] = value }
             }
@@ -81,12 +90,12 @@ final class ContentTranslator {
         // 2. Server (Edge Function) for whatever is left.
         if !missing.isEmpty {
             let backend = self.backend
+            let gate = serverGate
             let pending = missing.map { ($0, texts[$0]) }
             await withTaskGroup(of: (Int, String?).self) { group in
                 for (index, text) in pending {
                     group.addTask {
-                        let out = await TranslationService.translate(text, fromTag: sourceTag, to: [target], backend: backend)
-                        return (index, out?[target.rawValue])
+                        (index, await Self.serverTranslate(text, fromTag: sourceTag, to: target, backend: backend, gate: gate))
                     }
                 }
                 for await (index, value) in group { results[index] = value }
@@ -135,15 +144,30 @@ final class ContentTranslator {
         progress[plan.id + "|" + lang.rawValue]
     }
 
-    /// Translates every piece of text in `plan` that has no `lang` version. Safe to call again:
-    /// cached texts are skipped, and a second call while one is running does nothing.
-    func prepare(_ plan: ReadingPlan, to lang: AppLang) async {
+    /// Translates every piece of text in `plan` that has no `lang` version, `day` first when given.
+    /// Safe to call again: cached texts are skipped, and a call while one is running joins it.
+    /// The work isn't tied to the caller: cancelling the caller (e.g. the reader picking another
+    /// language) leaves it running, and the language asked for last gets the server first.
+    func prepare(_ plan: ReadingPlan, to lang: AppLang, startingWith day: Int? = nil) async {
         let progressKey = plan.id + "|" + lang.rawValue
-        if let running = progress[progressKey], !running.isFinished { return }
+        serverGate.focus = lang
+        if let running = planTasks[progressKey] {
+            await running.value
+            return
+        }
+        let task = Task<Void, Never> { [weak self] in
+            await self?.translatePlan(plan, to: lang, startingWith: day, progressKey: progressKey)
+        }
+        planTasks[progressKey] = task
+        await task.value
+    }
+
+    private func translatePlan(_ plan: ReadingPlan, to lang: AppLang, startingWith day: Int?, progressKey: String) async {
+        defer { planTasks[progressKey] = nil }
 
         // Group what's missing by the language it's written in.
         var bySource: [LanguageTag: [String]] = [:]
-        for text in Self.texts(in: plan) where text.authored(lang) == nil {
+        for text in Self.texts(in: plan, startingWith: day) where text.authored(lang) == nil {
             guard let source = text.translationSource,
                   cache[key(lang, source.tag, source.text)] == nil,
                   !(bySource[source.tag]?.contains(source.text) ?? false) else { continue }
@@ -167,8 +191,10 @@ final class ContentTranslator {
     /// "Try again" after a failure: forget which engines failed (e.g. a declined download, or the
     /// server being down) and translate whatever is still missing.
     func retry(_ plan: ReadingPlan, to lang: AppLang) async {
+        let progressKey = plan.id + "|" + lang.rawValue
+        if let running = planTasks[progressKey] { await running.value }
         availability.removeAll()
-        progress[plan.id + "|" + lang.rawValue] = nil
+        progress[progressKey] = nil
         await prepare(plan, to: lang)
     }
 
@@ -221,6 +247,127 @@ final class ContentTranslator {
         return texts.filter { !$0.values.isEmpty }
     }
 
+    /// `texts(in:)` with one day's texts moved to the front, so the day on screen fills in first.
+    nonisolated static func texts(in plan: ReadingPlan, startingWith day: Int?) -> [LocalizedText] {
+        let all = texts(in: plan)
+        guard let day, let first = plan.days.first(where: { $0.day == day }) else { return all }
+        let dayTexts = ([first.title] + first.devotional.map(\.text) + first.prompts.map(\.text))
+            .filter { !$0.values.isEmpty }
+        return dayTexts + all.filter { text in !dayTexts.contains { $0.values == text.values } }
+    }
+
+    // MARK: - Server engine
+
+    /// One text through the Edge Function.
+    ///  - At most `gate.limit` requests are out at once across the app: the laptop model answers
+    ///    one at a time, so a burst only queues up into the function's 30 s timeout.
+    ///  - Up to three attempts, backing off after a failed request.
+    ///  - An answer that drifts into another script (the small model sometimes ends a Tamil
+    ///    word in Korean, "நேசித்த다는ことを") is sent back to be finished, labelled with the
+    ///    stray letters' language. Asking the same question again doesn't help: the model drifts
+    ///    the same way every time it sees the same text. The last answer is kept if none is clean.
+    nonisolated private static func serverTranslate(_ text: String, fromTag sourceTag: String, to target: AppLang,
+                                                    backend: any GroupBackend, gate: ServerGate) async -> String? {
+        var drifted: String?
+        var lastFailed = false
+        for attempt in 0..<3 {
+            if lastFailed { try? await Task.sleep(for: .seconds(Double(attempt) * 2)) }
+            if Task.isCancelled { break }
+            let input = drifted ?? text
+            let inputTag = drifted.map { strayLanguage(in: $0, for: target) } ?? sourceTag
+            await gate.acquire(for: target)
+            let out = Task.isCancelled ? nil
+                : await TranslationService.translate(input, fromTag: inputTag, to: [target], backend: backend)?[target.rawValue]
+            await gate.release()
+            guard var out, !out.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                lastFailed = true
+                continue
+            }
+            if target == .zhHans { out = simplified(out) }
+            if target == .zhHans || target == .ta { out = withoutGlosses(out, from: text) }
+            if isWritten(out, inScriptOf: target) { return out }
+            let stray = strayLetters(in: out, for: target).unicodeScalars
+                .prefix(6).map { String(format: "U+%04X", $0.value) }.joined(separator: " ")
+            print("[BridgeWord] translation drifted out of \(target.rawValue) script (attempt \(attempt + 1)): \(stray.isEmpty ? "a mixed-script word" : stray) in \"\(text.prefix(40))…\"")
+            drifted = out
+            lastFailed = false
+        }
+        return drifted
+    }
+
+    /// The letters in `text` that aren't in `target`'s script.
+    nonisolated private static func strayLetters(in text: String, for target: AppLang) -> String {
+        String(String.UnicodeScalarView(text.unicodeScalars.filter {
+            $0.properties.isAlphabetic && !isWritten(String($0), inScriptOf: target)
+        }))
+    }
+
+    /// The language a drifted answer slipped into, to name as the source when it's sent back
+    /// ("ko" for "நேசித்த다는"). Latin letters fused into a word ("தuhan") count as English.
+    nonisolated private static func strayLanguage(in text: String, for target: AppLang) -> String {
+        let stray = strayLetters(in: text, for: target)
+        guard !stray.isEmpty, let language = detectLanguage(stray) else { return "en" }
+        return language.minimalIdentifier
+    }
+
+    /// The small model sometimes glosses a word with the English it came from, "神（God）的爱（love）".
+    /// A bracketed Latin word right after Chinese or Tamil text is dropped when it repeats the
+    /// source, which the translation already says; anything else in brackets is left alone.
+    nonisolated static func withoutGlosses(_ text: String, from source: String) -> String {
+        guard let regex = try? NSRegularExpression(
+            pattern: #"(?<=[^\p{ASCII}\s])\s?[（(]\s*([A-Za-z][A-Za-z'’ -]*?)\s*[)）]"#) else { return text }
+        let out = NSMutableString(string: text)
+        for match in regex.matches(in: text, range: NSRange(location: 0, length: out.length)).reversed()
+        where source.range(of: out.substring(with: match.range(at: 1)), options: .caseInsensitive) != nil {
+            out.deleteCharacters(in: match.range)
+        }
+        return out as String
+    }
+
+    /// The small model sometimes slips Traditional characters into Simplified Chinese ("一樣去愛").
+    /// ICU's Traditional→Simplified transform maps them back. 藉 is kept: Simplified church writing
+    /// uses it ("藉着"), where ICU would write 借.
+    nonisolated static func simplified(_ text: String) -> String {
+        let transform = StringTransform("Hant-Hans")
+        return text.components(separatedBy: "藉")
+            .map { $0.applyingTransform(transform, reverse: false) ?? $0 }
+            .joined(separator: "藉")
+    }
+
+    /// Whether every letter is in `target`'s script. Basic Latin and Latin-1 are always allowed
+    /// (names, references, "BSB"), so this only catches letters from a different script, and, in
+    /// Tamil, a word that runs Tamil into Latin ("தuhan").
+    nonisolated static func isWritten(_ text: String, inScriptOf target: AppLang) -> Bool {
+        if target == .ta, joinsTamilToLatin(text) { return false }
+        return text.unicodeScalars.allSatisfy { scalar in
+            guard scalar.properties.isAlphabetic, scalar.value > 0xFF else { return true }
+            let v = scalar.value
+            switch target {
+            case .ta:
+                return (0x0B80...0x0BFF).contains(v)
+            case .zhHans:
+                return (0x3000...0x303F).contains(v) || (0x3400...0x4DBF).contains(v)
+                    || (0x4E00...0x9FFF).contains(v) || (0xF900...0xFAFF).contains(v)
+                    || (0xFF00...0xFFEF).contains(v) || (0x20000...0x2FA1F).contains(v)
+            case .en, .ms:
+                return (0x0100...0x024F).contains(v)
+            }
+        }
+    }
+
+    /// A word (letters and their vowel signs, between spaces or punctuation) holding both Tamil
+    /// and ASCII letters. Latin words on their own ("IRVTam", "BSB-இல்") are not counted.
+    nonisolated private static func joinsTamilToLatin(_ text: String) -> Bool {
+        let words = text.unicodeScalars.split { scalar in
+            let kind = scalar.properties.generalCategory
+            return !(scalar.properties.isAlphabetic || kind == .nonspacingMark || kind == .spacingMark)
+        }
+        return words.contains { word in
+            word.contains { (0x0B80...0x0BFF).contains($0.value) }
+                && word.contains { $0.isASCII && $0.properties.isAlphabetic }
+        }
+    }
+
     // MARK: - On-device engine (driven by ContentTranslationHost)
 
     private func onDeviceStatus(from source: Locale.Language, to target: AppLang) async -> LanguageAvailability.Status {
@@ -236,7 +383,7 @@ final class ContentTranslator {
             let job = OnDeviceJob(source: source, target: target, texts: texts, continuation: continuation)
             jobs.append(job)
             schedule()
-            // If no host is on screen, or the download sheet is left open, fall back to the server.
+            // If no host is on screen to run the job, fall back to the server.
             Task { [weak self, weak job] in
                 try? await Task.sleep(for: .seconds(60))
                 guard let self, let job, !job.isFinished else { return }
@@ -334,6 +481,39 @@ private final class OnDeviceJob {
     func finish(_ result: [String?]?) {
         continuation?.resume(returning: result)
         continuation = nil
+    }
+}
+
+/// Caps how many Edge Function requests are out at once, and lets the language the reader
+/// picked last go first: someone flicking Tamil → Malay wants Malay now, and Tamil carries on after.
+@MainActor
+private final class ServerGate {
+    let limit: Int
+    /// The language whose requests skip the queue.
+    var focus: AppLang?
+    private var inFlight = 0
+    private var waiting: [(lang: AppLang, continuation: CheckedContinuation<Void, Never>)] = []
+
+    init(limit: Int) {
+        self.limit = limit
+    }
+
+    func acquire(for lang: AppLang) async {
+        if inFlight < limit {
+            inFlight += 1
+            return
+        }
+        await withCheckedContinuation { waiting.append((lang, $0)) }
+    }
+
+    /// Hands the slot straight to the next waiter (focused language first), else frees it.
+    func release() {
+        guard !waiting.isEmpty else {
+            inFlight -= 1
+            return
+        }
+        let next = waiting.firstIndex { $0.lang == focus } ?? 0
+        waiting.remove(at: next).continuation.resume()
     }
 }
 

@@ -13,14 +13,19 @@ struct DailyReaderView: View {
     @State private var model: DailyReaderModel
     @State private var showDayComplete = false
     @State private var stepDirection: Edge = .trailing
-    /// Language the day is shown in from the translate button (nil = the reader's own).
-    @State private var readIn: LanguageTag?
-
     init(plan: ReadingPlan, day: ReadingPlanDay) {
         _model = State(initialValue: DailyReaderModel(plan: plan, day: day))
     }
 
     private var lang: AppLang { languages.profile.primary }
+
+    /// Language the day is shown in from the translate button (nil = the reader's own). Picked
+    /// once per plan: Day 2 opens in the language Day 1 was read in.
+    private var readIn: LanguageTag? { translator.readingChoice[model.plan.id] }
+    private var readInBinding: Binding<LanguageTag?> {
+        Binding(get: { translator.readingChoice[model.plan.id] },
+                set: { translator.readingChoice[model.plan.id] = $0 })
+    }
     // The Bilingual pill is replaced by the translate button (PlanTranslateMenu), which shows
     // the whole day in one chosen language instead.
     private var secondary: AppLang? { nil }
@@ -32,8 +37,10 @@ struct DailyReaderView: View {
         PlanTranslateMenu.day(model.day, of: model.plan, in: readIn ?? lang.rawValue, for: lang, translator: translator)
     }
 
-    /// Bible version for the Scripture step: the chosen language's, when it is an app language.
-    private var scriptureLang: AppLang { readIn.flatMap(AppLang.init(rawValue:)) ?? lang }
+    /// The language picked from the button, when it is an app language; else the reader's own.
+    /// The Bible version and the reader's own labels (step names, Reflect, Next…) follow it, so a
+    /// day read in Tamil has no English headings between the Tamil text.
+    private var readingLang: AppLang { readIn.flatMap(AppLang.init(rawValue:)) ?? lang }
 
     /// Shown to multilingual readers, and to anyone reading a plan not written in their language.
     private var showsTranslateButton: Bool {
@@ -50,27 +57,27 @@ struct DailyReaderView: View {
                     removal: .opacity
                 ))
 
-            ReaderControlBar(model: model, lang: lang, onComplete: completeStep, onMove: { move(by: $0) })
+            ReaderControlBar(model: model, lang: readingLang, onComplete: completeStep, onMove: { move(by: $0) })
                 .padding(.bottom, 8)
         }
         .safeAreaInset(edge: .top, spacing: 0) {
-            StepIndicator(model: model, lang: lang) { index in move(to: index) }
+            StepIndicator(model: model, lang: readingLang) { index in move(to: index) }
         }
         .overlay(alignment: .topTrailing) {
             // One-language readers reading a plan in their own language see no language controls.
             if showsTranslateButton {
-                PlanTranslateMenu(plan: model.plan, readIn: $readIn, uiLang: lang)
+                PlanTranslateMenu(plan: model.plan, readIn: readInBinding, uiLang: lang)
                     .padding(.trailing, 16)
                     .padding(.top, 58)
             }
         }
         .overlay {
             if showDayComplete {
-                DayCompleteOverlay(day: model.day.day, lang: lang) { dismiss() }
+                DayCompleteOverlay(day: model.day.day, lang: readingLang) { dismiss() }
                     .transition(.opacity.combined(with: .scale(scale: 0.96)))
             }
         }
-        .navigationTitle(ReaderStrings.t(.dayOf, lang, model.day.day, model.plan.totalDays))
+        .navigationTitle(ReaderStrings.t(.dayOf, readingLang, model.day.day, model.plan.totalDays))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.hidden, for: .tabBar)
         .animation(.spring(duration: 0.35), value: model.stepIndex)
@@ -83,7 +90,7 @@ struct DailyReaderView: View {
         .task(id: readIn) {
             guard let readIn, let app = AppLang(rawValue: readIn),
                   !model.plan.languages.contains(where: { DiscoverSame.lang($0, readIn) }) else { return }
-            await translator.prepare(model.plan, to: app)
+            await translator.prepare(model.plan, to: app, startingWith: model.day.day)
         }
     }
 
@@ -93,11 +100,11 @@ struct DailyReaderView: View {
             DevotionalStepView(day: shownDay, primary: lang, secondary: secondary, mode: .off)
                 .id(readIn ?? lang.rawValue)
         case .scripture(let index):
-            ScriptureStepView(reference: model.day.scripture[index], primary: scriptureLang,
+            ScriptureStepView(reference: model.day.scripture[index], primary: readingLang,
                               secondary: secondary, mode: .off)
-                .id(scriptureLang)
+                .id(readingLang)
         case .talkItOver:
-            TalkItOverStepView(day: shownDay, primary: lang, secondary: secondary,
+            TalkItOverStepView(day: shownDay, primary: lang, labelLang: readingLang, secondary: secondary,
                                showsGroupTalk: isGroupPlan)
         }
     }
@@ -197,6 +204,14 @@ private struct ScriptureStepView: View {
                 Text(reference.label(primary))
                     .font(.title.weight(.bold))
 
+                if !BibleService.hasNativeVersion(for: primary) {
+                    // e.g. Malay: no licensed Malay Bible yet, so the passage below is BSB.
+                    Label(VerseActionStrings.t(.noLicensed, primary, primary.displayName, "BSB"),
+                          systemImage: "info.circle")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+
                 if let secondaryVersion, mode == .parallel, sizeClass == .regular {
                     HStack(alignment: .top, spacing: 16) {
                         card(primary)
@@ -238,17 +253,19 @@ private struct ScriptureStepView: View {
 private struct TalkItOverStepView: View {
     let day: ReadingPlanDay
     let primary: AppLang
+    /// Language of the headings and buttons (the day may be shown in another language).
+    let labelLang: AppLang
     let secondary: AppLang?
     let showsGroupTalk: Bool
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                Text(ReaderStrings.t(.talkItOver, primary))
+                Text(ReaderStrings.t(.talkItOver, labelLang))
                     .font(.title.weight(.bold))
 
                 ForEach(day.prompts) { prompt in
-                    PromptCard(prompt: prompt, primary: primary, secondary: secondary)
+                    PromptCard(prompt: prompt, primary: primary, labelLang: labelLang, secondary: secondary)
                 }
 
                 if showsGroupTalk {
@@ -256,7 +273,7 @@ private struct TalkItOverStepView: View {
                         GroupFeedView()
                     } label: {
                         HStack {
-                            Label(ReaderStrings.t(.openGroupTalk, primary), systemImage: "bubble.left.and.bubble.right.fill")
+                            Label(ReaderStrings.t(.openGroupTalk, labelLang), systemImage: "bubble.left.and.bubble.right.fill")
                                 .font(.headline)
                             Spacer()
                             Image(systemName: "chevron.right").foregroundStyle(.tertiary)
@@ -275,13 +292,14 @@ private struct TalkItOverStepView: View {
 private struct PromptCard: View {
     let prompt: DiscussionPrompt
     let primary: AppLang
+    let labelLang: AppLang
     let secondary: AppLang?
 
     private var label: (String, String) {
         switch prompt.kind {
-        case .reflect: (ReaderStrings.t(.reflect, primary), "lightbulb")
-        case .discuss: (ReaderStrings.t(.discuss, primary), "person.2")
-        case .pray: (ReaderStrings.t(.pray, primary), "hands.sparkles")
+        case .reflect: (ReaderStrings.t(.reflect, labelLang), "lightbulb")
+        case .discuss: (ReaderStrings.t(.discuss, labelLang), "person.2")
+        case .pray: (ReaderStrings.t(.pray, labelLang), "hands.sparkles")
         }
     }
 
