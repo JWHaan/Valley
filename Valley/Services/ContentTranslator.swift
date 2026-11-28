@@ -55,7 +55,7 @@ final class ContentTranslator {
     /// reader switching language (which cancels the view's task) doesn't throw away the requests
     /// already sent; they finish and land in the cache.
     @ObservationIgnored private var planTasks: [String: Task<Void, Never>] = [:]
-    @ObservationIgnored private let serverGate = ServerGate(limit: 4)
+    @ObservationIgnored private let serverGate = ServerGate.shared
 
     /// Where translations are saved (nil = memory only).
     @ObservationIgnored private let fileURL: URL?
@@ -602,36 +602,60 @@ private final class OnDeviceJob {
     }
 }
 
-/// Caps how many Edge Function requests are out at once, and lets the language the reader
-/// picked last go first: someone flicking Tamil → Malay wants Malay now, and Tamil carries on after.
+/// The one queue in front of the laptop model, shared by everything that calls the Edge Function
+/// in bulk. It caps how many plan requests are out at once, lets the language the reader picked
+/// last go first (someone flicking Tamil → Malay wants Malay now, and Tamil carries on after),
+/// and steps aside for a verse a reader is waiting on.
 @MainActor
-private final class ServerGate {
+final class ServerGate {
+    static let shared = ServerGate(limit: 4)
+
     let limit: Int
     /// The language whose requests skip the queue.
     var focus: AppLang?
     private var inFlight = 0
+    /// Study aid requests out now (see `beginPriority`).
+    private var priorityInFlight = 0
     private var waiting: [(lang: AppLang, continuation: CheckedContinuation<Void, Never>)] = []
 
     init(limit: Int) {
         self.limit = limit
     }
 
+    /// Waits for a slot. While a priority request is out, no new one is handed out.
     func acquire(for lang: AppLang) async {
-        if inFlight < limit {
+        if inFlight < limit, priorityInFlight == 0 {
             inFlight += 1
             return
         }
         await withCheckedContinuation { waiting.append((lang, $0)) }
     }
 
-    /// Hands the slot straight to the next waiter (focused language first), else frees it.
     func release() {
-        guard !waiting.isEmpty else {
-            inFlight -= 1
-            return
+        inFlight -= 1
+        handOutSlots()
+    }
+
+    /// A reader is waiting on this one request now (the study aid, inside its 10 s budget). It
+    /// never queues, and until `endPriority()` no plan request starts, so the model takes it
+    /// as soon as the requests already sent are done. Plan requests already out are not
+    /// cancelled: their answers are kept.
+    func beginPriority() {
+        priorityInFlight += 1
+    }
+
+    func endPriority() {
+        priorityInFlight = max(0, priorityInFlight - 1)
+        handOutSlots()
+    }
+
+    /// Hands free slots to waiters, focused language first.
+    private func handOutSlots() {
+        while priorityInFlight == 0, inFlight < limit, !waiting.isEmpty {
+            let next = waiting.firstIndex { $0.lang == focus } ?? 0
+            inFlight += 1
+            waiting.remove(at: next).continuation.resume()
         }
-        let next = waiting.firstIndex { $0.lang == focus } ?? 0
-        waiting.remove(at: next).continuation.resume()
     }
 }
 

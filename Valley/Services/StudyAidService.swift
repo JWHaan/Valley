@@ -95,9 +95,13 @@ final class StudyAidService {
         }
         phases[key] = .translating
         let from = sourceLanguage(forReading: primary)
+        // Plan translations share the laptop model; while this verse is out none start, so a
+        // reader isn't left behind a whole plan in the queue.
+        ServerGate.shared.beginPriority()
         let result = await withDeadline(remaining) { () async -> [String: String]? in
             await TranslationService.translate(source, from: from, to: [target])
         }
+        ServerGate.shared.endPriority()
 
         // nil = error, timeout or cancellation.
         guard let result else {
