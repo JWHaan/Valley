@@ -478,6 +478,8 @@ final class SupabaseLibraryBackend: LibraryBackend {
     // Helpers
 
     /// Turns "the table does not exist" into `LibraryBackendError.missingTable`; other errors pass through.
+    /// Writes call it only for its error mapping, so their result is discardable.
+    @discardableResult
     private func mapped<T>(_ operation: () async throws -> T) async throws -> T {
         do {
             return try await operation()
