@@ -69,6 +69,7 @@ struct TodayReadingCard: View {
 
             if !group.members.isEmpty {
                 presenceRow(day: day.day)
+                    .transition(.opacity)
             }
 
             Button {
@@ -80,6 +81,9 @@ struct TodayReadingCard: View {
             }
             .modifier(TodayPrimaryButtonStyle())
         }
+        // The presence row arrives once the group loads: fade it in and ease the button down
+        // instead of jumping (a plain fade under Reduce Motion). No Scripture text moves here.
+        .valleyAnimation(value: group.members.isEmpty)
         .task(id: labelKey(day.passage)) { await upgradeLabel(day.passage) }
     }
 
