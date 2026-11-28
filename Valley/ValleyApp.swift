@@ -10,6 +10,7 @@ struct ValleyApp: App {
     /// Translates content written in any language (e.g. a shared Spanish plan) into the reader's.
     @State private var contentTranslator = ContentTranslator()
     @Environment(\.scenePhase) private var scenePhase
+    @AppStorage(AppAppearance.storageKey) private var appearance: AppAppearance = .light
 
     init() {
         // Secrets live in AppKey.swift, which is gitignored — see README.md.
@@ -33,6 +34,9 @@ struct ValleyApp: App {
                 // App chrome follows the reader's primary language (falls back to English
                 // for any string without a translation in Localizable.xcstrings).
                 .environment(\.locale, languageStore.profile.primary.locale)
+                // Light / Dark / Match phone, chosen in Settings (light by default).
+                .onAppear { appearance.apply() }
+                .onChange(of: appearance) { _, new in new.apply() }
         }
         .onChange(of: scenePhase) { _, phase in
             // Catch up on check-ins and comments missed while the phone was locked or backgrounded.
