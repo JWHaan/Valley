@@ -65,7 +65,7 @@ struct CommentRowView: View {
                 HStack(spacing: 6) {
                     Text(isMine ? PlanStrings.t(.you, readerLang) : (author?.name ?? "—"))
                         .font(.subheadline.weight(.semibold))
-                    Text(comment.createdAt, format: .relative(presentation: .numeric))
+                    Text(relative: comment.createdAt)
                         .font(.caption)
                         .foregroundStyle(ValleyTheme.metaText)
                 }

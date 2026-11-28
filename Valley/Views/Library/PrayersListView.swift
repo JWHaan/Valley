@@ -103,7 +103,7 @@ struct PrayersListView: View {
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(ValleyTheme.accentText)
                     }
-                    Text(prayer.createdAt, format: .relative(presentation: .numeric))
+                    Text(relative: prayer.createdAt)
                         .font(.caption)
                         .foregroundStyle(ValleyTheme.metaText)
                 }

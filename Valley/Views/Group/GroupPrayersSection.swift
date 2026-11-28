@@ -162,7 +162,7 @@ struct GroupPrayersSection: View {
             HStack(spacing: 6) {
                 Text(author)
                     .font(.subheadline.weight(.semibold))
-                Text(prayer.createdAt, format: .relative(presentation: .numeric))
+                Text(relative: prayer.createdAt)
                     .font(.caption)
                     .foregroundStyle(ValleyTheme.metaText)
                 Spacer(minLength: 0)
