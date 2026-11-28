@@ -138,6 +138,9 @@ final class ContentTranslator {
             }
         }
 
+        for i in results.indices {
+            if let value = results[i] { results[i] = PlanNames.settle(value, source: texts[i], target: target) }
+        }
         for (i, value) in results.enumerated() where value != nil && value != texts[i] {
             if let value { remember(value, for: key(target, sourceTag, texts[i]), in: target) }
         }
@@ -524,7 +527,7 @@ final class ContentTranslator {
         guard let saved else { return }
         var restored = cache
         for (offset, entry) in saved.entries.enumerated() where restored[entry.key] == nil {
-            restored[entry.key] = entry.value
+            restored[entry.key] = Self.settlingNames(entry.value, key: entry.key)
             lastUsed[entry.key] = offset - saved.entries.count   // older than anything this session
         }
         cache = restored
@@ -560,6 +563,14 @@ final class ContentTranslator {
     }
 
     // MARK: - Helpers
+
+    /// A saved translation with PlanNames applied, so one made before a name rule existed reads
+    /// right too. `key` is `key(_:_:_:)`'s "target|source|text"; the text may contain "|".
+    nonisolated private static func settlingNames(_ value: String, key: String) -> String {
+        let parts = key.split(separator: "|", maxSplits: 2, omittingEmptySubsequences: false)
+        guard parts.count == 3, let target = AppLang(rawValue: String(parts[0])) else { return value }
+        return PlanNames.settle(value, source: String(parts[2]), target: target)
+    }
 
     /// "zh-Hans" and "zh" (or "es-ES" and "es") name the same source, so normalise the tag.
     private func key(_ target: AppLang, _ sourceTag: String, _ text: String) -> String {
