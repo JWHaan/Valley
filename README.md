@@ -69,3 +69,36 @@ xcodebuild -project Valley.xcodeproj -scheme Valley \
 xcrun simctl install booted DerivedData/Build/Products/Debug-iphonesimulator/Valley.app
 xcrun simctl launch booted com.valley.app
 ```
+
+## BridgeWord: Plans + Group (Kynaston, Lanes B + D)
+
+The **Plan** tab runs a 7-day canonical plan ("I Have a New Name", en / 简体中文 / ms / தமிழ்)
+with live group check-ins and auto-translated reflections.
+
+It works **offline out of the box** (in-memory `LocalDemoBackend`, no translation). To go live:
+
+1. **Supabase project** → SQL Editor → run `supabase/migrations/20261128000000_bridgeword.sql`
+   (tables, open demo RLS, Realtime, seed group "Tan Family Cell Group" + Sarah / Wei / Ah Ma).
+2. **Edge Function** (needs the Supabase CLI):
+   ```bash
+   supabase functions deploy translate
+   supabase secrets set OPENAI_API_KEY=sk-...
+   ```
+3. **Swift package**: Xcode → File → Add Package Dependencies →
+   `https://github.com/supabase/supabase-swift.git` (Up to Next Major from 2.0.0) → product **Supabase**
+   → target Valley. (Code is behind `#if canImport(Supabase)`, so it builds either way.)
+4. **Config**: `cp SupabaseConfig.sample.plist Valley/SupabaseConfig.plist` and fill in the project URL +
+   anon key (gitignored).
+
+Console prints `using LocalDemoBackend` if step 3 or 4 is missing.
+
+**Demo persona switcher:** triple-tap the plan title on the Plan tab (Sarah / Wei / Ah Ma).
+Temporary until Evan's E2 lands.
+
+| File | Owner | Notes |
+|---|---|---|
+| `Models/CanonicalPlan.swift`, `Data/SeedPlanData.swift` | Kynaston | plan + Supabase row models, fixed seed UUIDs |
+| `Services/SupabaseService.swift`, `GroupStore.swift`, `TranslationService.swift` | Kynaston | backend protocol, live + offline, realtime |
+| `Views/PlanDayView.swift`, `GroupFeedView.swift`, `CommentRowView.swift`, `PlanStrings.swift` | Kynaston | UI strings follow the *profile* language |
+| `Models/LanguageProfile.swift` | Evan | contract stub, replace with E2 |
+| `Services/BibleService.swift` | Jiawei | contract stub, every language = BSB 3034 until J1 |

@@ -4,8 +4,11 @@ import YouVersionPlatform
 @main
 struct ValleyApp: App {
 
-    @State private var selectedTab = 0
+    @State private var selectedTab = 10
     @State private var readerNavigation = BibleReaderNavigation()
+    // BridgeWord shared state (Evan: move into RootTabView during E3).
+    @State private var languageStore = LanguageProfileStore()
+    @State private var groupStore = GroupStore()
 
     init() {
         // The app key lives in AppKey.swift, which is gitignored — see README.md.
@@ -20,6 +23,15 @@ struct ValleyApp: App {
     var body: some Scene {
         WindowGroup {
             TabView(selection: $selectedTab) {
+                // BridgeWord: canonical plan + live group (Kynaston, Lanes B + D).
+                NavigationStack {
+                    PlanDayView()
+                }
+                .tabItem {
+                    Label(PlanStrings.t(.planTab, languageStore.profile.primary), systemImage: "checklist")
+                }
+                .tag(10)
+
                 NavigationStack {
                     BibleReaderView.restoringLastPassage(readerNavigation: readerNavigation)
                         .usingNavigationStack(.justForReader)
@@ -53,6 +65,8 @@ struct ValleyApp: App {
                     }
                     .tag(4)
             }
+            .environment(languageStore)
+            .environment(groupStore)
         }
     }
 }

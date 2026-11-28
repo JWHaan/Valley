@@ -1,0 +1,69 @@
+import Foundation
+
+// OWNER: Kynaston.
+// UI strings for the Plan / Group screens, keyed by the reader's *profile* language
+// (not the device locale) so Ah Ma's phone says "完成第 1 天" even on an English iPhone.
+// Native-speaker review needed for ms / ta.
+
+enum PlanStrings {
+    enum Key {
+        case planTab, dayOf, markComplete, completed, readFullChapter, groupTalk
+        case finishedDay, readIn, translatedFrom, viewOriginal, hideOriginal
+        case placeholder, noComments, you, send, tagVerse, switchPersona
+    }
+
+    static func t(_ key: Key, _ lang: AppLang, _ args: CVarArg...) -> String {
+        let format = table(key)[lang] ?? table(key)[.en] ?? ""
+        return args.isEmpty ? format : String(format: format, arguments: args)
+    }
+
+    private static func table(_ key: Key) -> [AppLang: String] {
+        switch key {
+        case .planTab:
+            [.en: "Plan", .zhHans: "计划", .ms: "Rancangan", .ta: "திட்டம்"]
+        case .dayOf:
+            [.en: "Day %d of %d", .zhHans: "第 %d 天 · 共 %d 天", .ms: "Hari %d daripada %d", .ta: "நாள் %d / %d"]
+        case .markComplete:
+            [.en: "Mark Day %d Complete", .zhHans: "完成第 %d 天", .ms: "Tandakan Hari %d Selesai", .ta: "நாள் %d-ஐ முடித்தேன்"]
+        case .completed:
+            [.en: "Day %d complete", .zhHans: "第 %d 天已完成", .ms: "Hari %d selesai", .ta: "நாள் %d முடிந்தது"]
+        case .readFullChapter:
+            [.en: "Read full chapter", .zhHans: "阅读整章", .ms: "Baca seluruh pasal", .ta: "முழு அதிகாரத்தையும் வாசி"]
+        case .groupTalk:
+            [.en: "Group Talk", .zhHans: "小组分享", .ms: "Perbincangan Kumpulan", .ta: "குழு உரையாடல்"]
+        case .finishedDay:
+            [.en: "%@ finished Day %d", .zhHans: "%@ 完成了第 %d 天", .ms: "%@ selesai Hari %d", .ta: "%@ நாள் %d-ஐ முடித்தார்"]
+        case .readIn:
+            [.en: "read in %@", .zhHans: "用%@阅读", .ms: "dibaca dalam %@", .ta: "%@ மொழியில் வாசித்தார்"]
+        case .translatedFrom:
+            [.en: "Translated from %@", .zhHans: "译自%@", .ms: "Diterjemah daripada %@", .ta: "%@ இலிருந்து மொழிபெயர்க்கப்பட்டது"]
+        case .viewOriginal:
+            [.en: "View original", .zhHans: "查看原文", .ms: "Lihat asal", .ta: "மூலத்தைக் காண்க"]
+        case .hideOriginal:
+            [.en: "Hide original", .zhHans: "隐藏原文", .ms: "Sembunyi asal", .ta: "மூலத்தை மறை"]
+        case .placeholder:
+            [.en: "Share a reflection…", .zhHans: "分享你的感想…", .ms: "Kongsi renungan…", .ta: "உங்கள் சிந்தனையைப் பகிருங்கள்…"]
+        case .noComments:
+            [.en: "No reflections yet. Be the first.", .zhHans: "还没有人分享，来做第一个吧。",
+             .ms: "Belum ada renungan. Jadilah yang pertama.", .ta: "இன்னும் சிந்தனைகள் இல்லை. முதலாவதாகப் பகிருங்கள்."]
+        case .you:
+            [.en: "You", .zhHans: "你", .ms: "Anda", .ta: "நீங்கள்"]
+        case .send:
+            [.en: "Send", .zhHans: "发送", .ms: "Hantar", .ta: "அனுப்பு"]
+        case .tagVerse:
+            [.en: "Tag verse", .zhHans: "标记经文", .ms: "Tag ayat", .ta: "வசனத்தைக் குறி"]
+        case .switchPersona:
+            [.en: "Demo persona", .zhHans: "演示角色", .ms: "Persona demo", .ta: "டெமோ நபர்"]
+        }
+    }
+}
+
+extension GroupComment {
+    /// "ROM 8:28" → "罗马书 8:28" for the reader's language.
+    func localizedVerseRef(_ lang: AppLang) -> String? {
+        guard let verseRef else { return nil }
+        let parts = verseRef.split(separator: " ", maxSplits: 1)
+        guard parts.count == 2 else { return verseRef }
+        return "\(BookNames.name(String(parts[0]), lang: lang)) \(parts[1])"
+    }
+}
