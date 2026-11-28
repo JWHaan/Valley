@@ -61,7 +61,7 @@ struct GroupPrayersSection: View {
             if prayers.isEmpty {
                 Text(LibraryStrings.t(.groupPrayersEmpty, readerLang))
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(ValleyTheme.metaText)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(14)
@@ -164,7 +164,7 @@ struct GroupPrayersSection: View {
                     .font(.subheadline.weight(.semibold))
                 Text(prayer.createdAt, format: .relative(presentation: .numeric))
                     .font(.caption)
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(ValleyTheme.metaText)
                 Spacer(minLength: 0)
                 if prayer.answered {
                     HStack(spacing: 3) {
@@ -192,20 +192,34 @@ struct GroupPrayersSection: View {
                         Text(verse.label(in: readerLang))
                     }
                     .font(.footnote.weight(.semibold))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(ValleyTheme.metaText)
                     .frame(minHeight: 44, alignment: .leading)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityHint(ShellStrings.t(.openInBible, readerLang))
+                // Keeps the 44 pt target without opening a gap between the verse and the footer.
+                .padding(.vertical, -8)
             }
 
             translationLine(prayer, display: shown, showsOriginal: showsOriginal)
         }
         .padding(14)
+        .padding(.leading, 3)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(ValleyTheme.tileFill, in: RoundedRectangle(cornerRadius: ValleyTheme.actionTileRadius,
                                                                style: .continuous))
+        // PC-11: a quiet accent bar so prayers read differently from reflections. Static.
+        .overlay(alignment: .leading) {
+            Capsule()
+                .fill(ValleyTheme.accent.opacity(0.35))
+                .frame(width: 3)
+                .padding(.vertical, 12)
+                .padding(.leading, 6)
+                .accessibilityHidden(true)
+        }
+        // A translation landing (or the reader toggling the original) settles calmly.
+        .valleyAnimation(ValleyMotion.gentle, value: bodyText)
     }
 
     @ViewBuilder
@@ -217,7 +231,7 @@ struct GroupPrayersSection: View {
             HStack(spacing: 8) {
                 Text(PlanStrings.t(.translatedFrom, readerLang, incoming(prayer).source.displayName))
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(ValleyTheme.metaText)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
                 Button {
@@ -235,6 +249,8 @@ struct GroupPrayersSection: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                // A 44 pt target without making every translated prayer 28 pt taller.
+                .padding(.vertical, -10)
             }
         case .pending:
             HStack(spacing: 6) {
@@ -243,7 +259,7 @@ struct GroupPrayersSection: View {
                 Text(CommunityStrings.t(.translationPending, readerLang))
             }
             .font(.caption)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(ValleyTheme.metaText)
             .accessibilityElement(children: .combine)
         }
     }
