@@ -35,7 +35,7 @@ struct HighlightColorTray: View {
                 expandToggle
                 if current != nil {
                     removeButton
-                        .transition(.opacity.combined(with: .scale(scale: 0.8)))
+                        .transition(.opacity.combined(with: .scale(scale: 0.92)))
                 }
             }
             .padding(.horizontal, 5)
@@ -44,8 +44,8 @@ struct HighlightColorTray: View {
         .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
         .background(ValleyTheme.chipFill, in: RoundedRectangle(cornerRadius: ValleyTheme.actionTileRadius, style: .continuous))
         .clipShape(RoundedRectangle(cornerRadius: ValleyTheme.actionTileRadius, style: .continuous))
-        .animation(.snappy(duration: 0.22), value: expanded)
-        .animation(.snappy(duration: 0.22), value: current)
+        .valleyAnimation(ValleyMotion.quick, value: expanded)
+        .valleyAnimation(ValleyMotion.quick, value: current)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(LibraryActionStrings.t(.trayLabel, lang))
         .onAppear { revealCurrentIfHidden() }
@@ -121,7 +121,6 @@ struct HighlightColorTray: View {
 
     private var removeButton: some View {
         Button {
-            UIImpactFeedbackGenerator(style: .light).impactOccurred()
             library.setHighlight(ref, versionId: versionId, color: nil)
         } label: {
             Image(systemName: "xmark.circle")
@@ -138,7 +137,7 @@ struct HighlightColorTray: View {
 
     private func choose(_ color: HighlightColor) {
         guard color != current else { return }
-        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        // No haptic: highlighting is frequent, and the colour change on the verse is the feedback.
         library.setHighlight(ref, versionId: versionId, color: color)
     }
 

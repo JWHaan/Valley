@@ -217,14 +217,14 @@ struct ListenBar: View {
         VStack(spacing: 0) {
             if controller.isActive {
                 activeBar
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                    .transition(.valleyRise)
             } else if let message = controller.unavailableMessage {
                 messageBar(message)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                    .transition(.valleyRise)
             }
         }
-        .animation(.snappy(duration: 0.25), value: controller.isActive)
-        .animation(.snappy(duration: 0.25), value: controller.unavailableMessage)
+        .valleyAnimation(ValleyMotion.quick, value: controller.isActive)
+        .valleyAnimation(ValleyMotion.quick, value: controller.unavailableMessage)
         .onChange(of: router.dismissTransientSheets) { _, _ in
             controller.stop()
         }
