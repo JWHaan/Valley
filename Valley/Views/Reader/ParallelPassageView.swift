@@ -99,7 +99,7 @@ struct ParallelPassageView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
         .font(.caption.weight(.semibold))
-        .foregroundStyle(.secondary)
+        .foregroundStyle(ValleyTheme.metaText)
         .accessibilityAddTraits(.isHeader)
     }
 
@@ -114,7 +114,7 @@ struct ParallelPassageView: View {
                 .accessibilityHidden(true)
             Text(verbatim: "\(verse)")
                 .font(.caption.monospacedDigit())
-                .foregroundStyle(.secondary)
+                .foregroundStyle(ValleyTheme.metaText)
                 .frame(minWidth: numberWidth, alignment: .leading)
                 .accessibilityLabel(ReaderStrings.t(.verseNumber, primary, verse))
             if isWide {
@@ -139,7 +139,7 @@ struct ParallelPassageView: View {
             ForEach(Array([primaryCopyright, secondaryCopyright].compactMap { $0 }.enumerated()), id: \.offset) { _, line in
                 Text(verbatim: line)
                     .font(.caption2)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(ValleyTheme.metaText)
             }
         }
         .padding(.top, 8)
@@ -237,7 +237,7 @@ private struct ParallelVerseBlock: View {
                 if let caption {
                     Text(verbatim: caption)
                         .font(.caption.weight(.semibold))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(ValleyTheme.metaText)
                 }
                 state
             }

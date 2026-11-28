@@ -60,7 +60,7 @@ struct VerseTranslatePane: View {
                     Label(VerseActionStrings.t(.noLicensed, lang, missing.displayName, readingAbbr),
                           systemImage: "info.circle")
                         .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(ValleyTheme.metaText)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
 
@@ -69,7 +69,8 @@ struct VerseTranslatePane: View {
                 switch target {
                 case .licensed(let heart):
                     Divider()
-                    PeekContent(ref: ref, primary: primary, heart: heart)
+                    // The selected verse above already shows the reader's language; show only the heart one.
+                    PeekContent(ref: ref, primary: primary, heart: heart, showsPrimary: false)
                 case .studyAid(let aidTarget):
                     StudyAidPanel(ref: ref,
                                   primary: primary,
@@ -93,7 +94,7 @@ struct VerseTranslatePane: View {
         VStack(alignment: .leading, spacing: 8) {
             Text(verbatim: "\(verseLabel) · \(primaryAbbr)")
                 .font(.subheadline.weight(.semibold))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(ValleyTheme.metaText)
                 .accessibilityAddTraits(.isHeader)
 
             let bref = BibleService.bibleReference(ref, lang: primary)
@@ -111,7 +112,7 @@ struct VerseTranslatePane: View {
             if let caption = currentMeta?.copyright {
                 Text(caption)
                     .font(.caption2)
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(ValleyTheme.metaText)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
@@ -186,15 +187,22 @@ private struct StudyAidPanel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 10) {
-                Label(labelText, systemImage: "exclamationmark.triangle")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.secondary)
+                // The honesty label is the panel's first line and never animates.
+                Label {
+                    Text(labelText)
+                } icon: {
+                    Image(systemName: "exclamationmark.triangle")
+                        .foregroundStyle(ValleyTheme.studyAidStroke)
+                }
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(ValleyTheme.metaText)
 
                 content
+                    .transition(.opacity)
 
                 Text(footerText)
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(ValleyTheme.metaText)
             }
             .accessibilityElement(children: .combine)
             .accessibilityLabel("\(labelText). \(statusText). \(footerText)")
@@ -213,6 +221,8 @@ private struct StudyAidPanel: View {
                 .strokeBorder(ValleyTheme.studyAidStroke, style: StrokeStyle(lineWidth: 1.5, dash: [6, 4]))
         }
         .textSelection(.disabled)
+        // The machine text crossfades in over the spinner; a plain fade under Reduce Motion.
+        .valleyAnimation(ValleyMotion.standard, value: phase)
         .task(id: taskKey) { await run() }
     }
 

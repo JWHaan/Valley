@@ -87,7 +87,7 @@ struct VerseActionDrawer: View {
         let used = Set(selection.compactMap(color(of:)))
         let toRemove = HighlightColor.allCases.filter(used.contains)
         let toAdd = HighlightColor.allCases.filter { c in !selection.allSatisfy { color(of: $0) == c } }
-        return HStack {
+        return HStack(spacing: 0) {
             ForEach(toRemove, id: \.self) { highlight in
                 Button {
                     for ref in selection where color(of: ref) == highlight {
@@ -102,6 +102,7 @@ struct VerseActionDrawer: View {
                                 .foregroundStyle(isDark ? Color.white : Color(hex: "#121212"))
                         )
                 }
+                .buttonStyle(.valleyPress)
                 .accessibilityLabel(VerseActionStrings.t(.removeHighlight, uiLang) + ", "
                                     + LibraryActionStrings.t(highlight.trayNameKey, uiLang))
             }
@@ -112,11 +113,12 @@ struct VerseActionDrawer: View {
                     }
                     onHighlightChanged()
                 } label: { circle(highlight.trayFill) }
+                    .buttonStyle(.valleyPress)
                     .accessibilityLabel(LibraryActionStrings.t(highlight.trayNameKey, uiLang))
                     .accessibilityHint(VerseActionStrings.t(.highlight, uiLang))
             }
         }
-        .padding(.horizontal)
+        .padding(.horizontal, ValleyTheme.Space.xs)
         .frame(height: buttonHeight)
         .background(RoundedRectangle(cornerRadius: 12).fill(surfaceTertiary))
         .foregroundStyle(textPrimary)
@@ -129,6 +131,9 @@ struct VerseActionDrawer: View {
                 Circle().strokeBorder(isDark ? Color.white.opacity(0.2) : Color(hex: "#121212").opacity(0.2), lineWidth: 1)
             )
             .frame(width: 36, height: 36)
+            // 44 pt hit area around the 36 pt swatch (the row's pitch stays about the same).
+            .frame(width: 44, height: buttonHeight)
+            .contentShape(.rect)
     }
 
     // MARK: Tiles
@@ -139,6 +144,7 @@ struct VerseActionDrawer: View {
             ShareLink(item: shareText) {
                 tileLabel(imageName: "square.and.arrow.up", text: title)
             }
+            .buttonStyle(.valleyPress)
         } else {
             Button {} label: { tileLabel(imageName: "square.and.arrow.up", text: title) }
                 .disabled(true)
@@ -149,6 +155,7 @@ struct VerseActionDrawer: View {
 
     private func tile(imageName: String, text: String, action: @escaping () -> Void) -> some View {
         Button(action: action) { tileLabel(imageName: imageName, text: text) }
+            .buttonStyle(.valleyPress)
     }
 
     private func tileLabel(imageName: String, text: String) -> some View {

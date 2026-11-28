@@ -47,12 +47,16 @@ struct InlinePeekReaderView: View {
     @State private var openPeeks: Set<Int> = []
     /// Verse to bring into view once the chapter has rendered (the passage you opened).
     @State private var scrollTarget: Int?
-    @State private var peekTrigger = 0
     @State private var copiedTrigger = 0
     /// Licensed text, reference and link for Copy / Share, kept with the selection it was loaded for.
     @State private var selectionShare: SelectionShare?
-    /// Peek verse text by "lang.book.chapter.verse", loaded once.
-    @State private var peekTexts: [String: String] = [:]
+    /// Peek verse by "version.book.chapter.verse": its text, or why there is none. A failure is
+    /// kept only until Try again; text is kept for the session.
+    @State private var peekTexts: [String: PeekText] = [:]
+    /// Copyright line per Bible version id, shown under licensed text (peeks and chapter end).
+    @State private var copyrights: [Int: String] = [:]
+    /// Scripture size follows Dynamic Type (19 pt at the default size, like the standard reader).
+    @ScaledMetric(relativeTo: .body) private var scriptureSize: CGFloat = 19
 
     init(initialRef: PassageRef, peekLanguage: AppLang) {
         _bookId = State(initialValue: initialRef.bookId)
@@ -114,7 +118,7 @@ struct InlinePeekReaderView: View {
                         }
                     }
                 )
-                .transition(.move(edge: .bottom).combined(with: .opacity))
+                .transition(.valleyRise)
             }
         }
         .sheet(isPresented: $showMore, onDismiss: { moreRef = nil }) {
@@ -123,12 +127,15 @@ struct InlinePeekReaderView: View {
             }
         }
         .task(id: selectedRefs) { await loadSelectionShare() }
-        .animation(.snappy, value: selectedRefs)
-        .animation(.snappy, value: openPeeks)
+        .valleyAnimation(ValleyMotion.quick, value: selectedRefs)
+        .valleyAnimation(ValleyMotion.sheet, value: openPeeks)
         .navigationTitle(bookTitle.map { "\($0) \(chapter)" } ?? "")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { toolbar }
-        .sensoryFeedback(.impact(weight: .light), trigger: peekTrigger)
+        // Light tap when a peek opens and when the drawer first comes up; not on closing,
+        // and not on each extra verse added to the selection.
+        .sensoryFeedback(.impact(weight: .light), trigger: openPeeks.count) { old, new in new > old }
+        .sensoryFeedback(.impact(weight: .light), trigger: selectedRefs.isEmpty) { old, new in old && !new }
         .sensoryFeedback(.success, trigger: copiedTrigger)
         .onChange(of: primary) {
             if !peekChoices.contains(peekLang), let first = peekChoices.first {
@@ -150,15 +157,19 @@ struct InlinePeekReaderView: View {
                 Text(bookTitle.uppercased())
                     .font(.footnote.weight(.semibold))
                     .tracking(2)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(ValleyTheme.metaText)
             }
             Text("\(chapter)")
-                .font(.system(size: 52, design: .serif))
+                .font(.system(size: chapterNumberSize, design: .serif))
         }
         .frame(maxWidth: .infinity)
-        .padding(.top, 12)
-        .padding(.bottom, 8)
+        .padding(.top, ValleyTheme.Space.s)
+        .padding(.bottom, ValleyTheme.Space.xs)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
     }
+
+    @ScaledMetric(relativeTo: .largeTitle) private var chapterNumberSize: CGFloat = 52
 
     @ViewBuilder
     private var content: some View {
@@ -167,17 +178,17 @@ struct InlinePeekReaderView: View {
                 textSegment(segment.range)
                 if let peek = segment.peekAfter {
                     peekCard(peek)
-                        .padding(.top, 4)
-                        .padding(.bottom, 10)
-                        .transition(.asymmetric(insertion: .move(edge: .top).combined(with: .opacity),
-                                                removal: .opacity))
+                        .padding(.top, ValleyTheme.Space.xxs)
+                        .padding(.bottom, ValleyTheme.Space.s)
+                        .transition(.valleyReveal)
                 }
             }
+            chapterCopyright
         } else if loadFailed {
             ContentUnavailableView {
                 Label(InlinePeekStrings.t(.loadFailed, primary), systemImage: "wifi.exclamationmark")
             } actions: {
-                Button(PlanStrings.t(.retry, primary)) { reloadToken += 1 }
+                RetryButton(lang: primary) { reloadToken += 1 }
             }
             .padding(.top, 60)
         } else {
@@ -192,12 +203,27 @@ struct InlinePeekReaderView: View {
     private func textSegment(_ range: ClosedRange<Int>?) -> some View {
         BibleTextView(
             segmentReference(range),
-            textOptions: BibleTextOptions(fontFamily: "STIX Two Text", fontSize: 19),
+            textOptions: BibleTextOptions(fontFamily: "STIX Two Text", fontSize: scriptureSize),
             selectedVerses: $selectedRefs,
             onVerseTap: { reference, _, _, _ in tap(reference) }
         )
-        .id("\(bookId).\(chapter).\(primary.rawValue).\(range.map { "\($0.lowerBound)-\($0.upperBound)" } ?? "all")")
+        .id("\(bookId).\(chapter).\(primary.rawValue).\(range.map { "\($0.lowerBound)-\($0.upperBound)" } ?? "all").\(Int(scriptureSize))")
         .accessibilityHint(InlinePeekStrings.t(.verseHint, primary))
+    }
+
+    /// The reading Bible's copyright at the end of the chapter, as YouVersion's own reader does.
+    @ViewBuilder
+    private var chapterCopyright: some View {
+        if let line = copyrights[BibleService.versionId(for: primary)] {
+            Text(line)
+                .font(.caption2)
+                .foregroundStyle(ValleyTheme.metaText)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity)
+                .padding(.horizontal, ValleyTheme.Space.l)
+                .padding(.top, ValleyTheme.Space.l)
+        }
     }
 
     /// Splits the chapter after each verse with an open peek: [1...a] peek(a) [a+1...b] peek(b) [b+1...end].
@@ -232,7 +258,7 @@ struct InlinePeekReaderView: View {
                 Text(peekHeader(n))
                     .font(.caption2.weight(.bold))
                     .tracking(0.5)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(ValleyTheme.metaText)
                     .lineLimit(1)
                 Spacer(minLength: 4)
                 peekLanguageMenu {
@@ -249,15 +275,15 @@ struct InlinePeekReaderView: View {
                 }
                 .accessibilityLabel(InlinePeekStrings.t(.changeTranslation, primary))
                 // Big target: closing the peek shouldn't need a second tap on the verse.
+                // 44 pt target: closing the peek shouldn't need a second tap on the verse.
                 Button {
-                    withAnimation(.snappy) { _ = openPeeks.remove(n) }
-                    peekTrigger += 1
+                    withValleyAnimation(ValleyMotion.exit) { _ = openPeeks.remove(n) }
                 } label: {
                     Image(systemName: "xmark.circle.fill")
                         .font(.title3)
                         .symbolRenderingMode(.hierarchical)
                         .foregroundStyle(.secondary)
-                        .frame(width: 36, height: 36)
+                        .frame(width: 44, height: 44)
                         .contentShape(.rect)
                 }
                 .buttonStyle(.borderless)
@@ -267,47 +293,81 @@ struct InlinePeekReaderView: View {
             // splits some verses (e.g. CSBS Romans 8:1) into separate paragraph blocks, which left
             // a broken line and big empty gaps inside this small card.
             let key = peekKey(n)
-            if let text = peekTexts[key] {
-                Text(text)
-                    .font(.system(size: 17, design: .serif))
-                    .lineSpacing(3)
+            switch peekTexts[key] {
+            case .text(let text):
+                // Scripture arrives whole, with its copyright line, in one frame (no fade on either).
+                VStack(alignment: .leading, spacing: ValleyTheme.Space.xs) {
+                    Text(text)
+                        .font(.system(.body, design: .serif))
+                        .lineSpacing(3)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .textSelection(.enabled)
+                    if let copyright = copyrights[peekVersionId] {
+                        Text(copyright)
+                            .font(.caption2)
+                            .foregroundStyle(ValleyTheme.metaText)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .padding(.trailing, ValleyTheme.Space.s)
+            case .notInTranslation:
+                Text(InlinePeekStrings.t(.verseUnavailable, primary))
+                    .font(.footnote)
+                    .foregroundStyle(ValleyTheme.metaText)
                     .fixedSize(horizontal: false, vertical: true)
-                    .textSelection(.enabled)
-                    .transition(.opacity)
-            } else {
-                ProgressView()
-                    .controlSize(.small)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.trailing, ValleyTheme.Space.s)
+            case .failed:
+                HStack(spacing: ValleyTheme.Space.s) {
+                    Text(ShellStrings.failure(primary))
+                        .font(.footnote)
+                        .foregroundStyle(ValleyTheme.metaText)
+                    RetryButton(lang: primary) { peekTexts[key] = nil }
+                }
+            case nil:
+                PeekLoadingRow(lang: primary)
                     .task(id: key) { await loadPeekText(n) }
             }
         }
         .padding(.leading, 14)
-        .padding(.trailing, 4)
-        .padding(.top, 4)
-        .padding(.bottom, 12)
+        .padding(.trailing, ValleyTheme.Space.xxs)
+        .padding(.bottom, ValleyTheme.Space.s)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Color(.secondarySystemBackground))
         .overlay(alignment: .leading) { Rectangle().fill(Color.accentColor).frame(width: 3) }
         .clipShape(.rect(cornerRadius: 12))
-        .animation(.easeOut(duration: 0.2), value: peekTexts[peekKey(n)])
     }
 
     private func peekKey(_ n: Int) -> String {
         "\(peekVersionId).\(bookId).\(chapter).\(n)"
     }
 
+    /// One verse in the peek Bible, with that Bible's copyright line, both bounded by
+    /// VerseTiming.deadline so a slow network ends in "Try again", never an endless spinner.
     private func loadPeekText(_ n: Int) async {
         let key = peekKey(n)
+        let versionId = peekVersionId
+        let lang = peekLang
         let ref = PassageRef(bookId: bookId, chapter: chapter, verse: n)
+        async let copyright = BibleCopyright.line(versionId: versionId)
         // Plain text of one verse in the chosen version (Evan's VerseText, shared cache).
-        if case .text(let text) = await VerseText.plain(ref, versionId: peekVersionId) {
-            peekTexts[key] = text
-        } else if peekVersionId == BibleService.versionId(for: peekLang),
-                  let passage = try? await BibleService.passageText(ref, lang: peekLang) {
-            peekTexts[key] = passage.content.trimmingCharacters(in: .whitespacesAndNewlines)
-        } else {
-            peekTexts[key] = InlinePeekStrings.t(.verseUnavailable, primary)
+        var result: PeekText
+        switch await VerseText.plain(ref, versionId: versionId) {
+        case .text(let text): result = .text(text)
+        case .notPermitted: result = .notInTranslation
+        case .timedOut: result = .failed
+        case .unavailable: result = .failed
         }
+        if case .failed = result, versionId == BibleService.versionId(for: lang) {
+            let passage = await withDeadline(VerseTiming.deadline) {
+                try? await BibleService.passageText(ref, lang: lang)
+            }
+            let text = passage?.content.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            if !text.isEmpty { result = .text(text) }
+        }
+        let line = await copyright
+        guard !Task.isCancelled else { return }
+        if let line { copyrights[versionId] = line }
+        peekTexts[key] = result
     }
 
     private var currentPeekVersion: PeekVersion? {
@@ -374,10 +434,9 @@ struct InlinePeekReaderView: View {
                     Section(lang.displayName) {
                         ForEach(list) { version in
                             Button {
-                                withAnimation(.snappy) {
-                                    peekLang = lang
-                                    peekVersionId = version.id
-                                }
+                                // Open peeks swap to the new Bible in place (no slide: it's Scripture).
+                                peekLang = lang
+                                peekVersionId = version.id
                             } label: {
                                 if version.id == peekVersionId {
                                     Label("\(version.abbreviation) · \(version.title)", systemImage: "checkmark")
@@ -418,7 +477,6 @@ struct InlinePeekReaderView: View {
             openPeeks.subtract(verses)
         } else {
             openPeeks.formUnion(verses)
-            peekTrigger += 1
         }
         selectedRefs = []
     }
@@ -461,7 +519,11 @@ struct InlinePeekReaderView: View {
         guard chapter >= 1 else { return }
         loadFailed = false
         verseCount = nil
-        let count = await BibleService.verseCount(bookId: bookId, chapter: chapter, lang: primary)
+        // Every metadata call is bounded: a stalled request ends in "Try again", not a spinner.
+        let (book, chapterNumber, lang) = (bookId, chapter, primary)
+        let count = await withDeadline(VerseTiming.deadline) {
+            await BibleService.verseCount(bookId: book, chapter: chapterNumber, lang: lang)
+        }
         guard !Task.isCancelled else { return }
         guard let count, count > 0 else {
             loadFailed = true
@@ -469,16 +531,23 @@ struct InlinePeekReaderView: View {
         }
         verseCount = count
 
-        let version = await BibleService.version(for: primary)
+        let version = await withDeadline(VerseTiming.deadline) { await BibleService.version(for: lang) }
+        guard !Task.isCancelled else { return }
         primaryVersion = version
-        if let version, let book = version.book(with: bookId) {
-            bookTitle = book.title ?? BookNames.name(bookId, lang: primary)
-            chapterCount = book.chapters?.filter { Int($0.id ?? "") != nil }.count
+        if let version, let bookInfo = version.book(with: book) {
+            bookTitle = bookInfo.title ?? BookNames.name(book, lang: lang)
+            chapterCount = bookInfo.chapters?.filter { Int($0.id ?? "") != nil }.count
         } else {
-            bookTitle = BookNames.name(bookId, lang: primary)
+            bookTitle = BookNames.name(book, lang: lang)
         }
-        for lang in Set(peekChoices + [primary]) where abbreviations[lang] == nil {
-            abbreviations[lang] = await BibleService.abbreviation(for: lang)
+        let readingId = BibleService.versionId(for: lang)
+        if copyrights[readingId] == nil, let line = await BibleCopyright.line(versionId: readingId) {
+            copyrights[readingId] = line
+        }
+        for other in Set(peekChoices + [lang]) where abbreviations[other] == nil {
+            abbreviations[other] = await withDeadline(VerseTiming.deadline) {
+                await BibleService.abbreviation(for: other)
+            }
         }
     }
 
@@ -563,8 +632,65 @@ enum InlinePeekStrings {
         case .verseHint: [.en: "Tap to highlight, copy, share or peek", .zhHans: "轻点以标记、复制、分享或对照", .ms: "Ketik untuk serlah, salin, kongsi atau intai", .ta: "குறிக்க, நகலெடுக்க, பகிர அல்லது ஒப்பிடத் தட்டவும்"]
         case .changeTranslation: [.en: "Change translation", .zhHans: "更换译本", .ms: "Tukar terjemahan", .ta: "மொழிபெயர்ப்பை மாற்று"]
         case .verseUnavailable: [.en: "This verse isn't available in this translation.", .zhHans: "此译本中无法显示这节经文。", .ms: "Ayat ini tidak tersedia dalam terjemahan ini.", .ta: "இந்த மொழிபெயர்ப்பில் இந்த வசனம் கிடைக்கவில்லை."]
-        case .more: [.en: "More", .zhHans: "更多", .ms: "Lagi", .ta: "மேலும்"]
+        case .more: [.en: "All actions", .zhHans: "全部操作", .ms: "Semua tindakan", .ta: "அனைத்துச் செயல்கள்"]
         }
+    }
+}
+
+/// A peek verse: licensed text, or why there is none.
+private enum PeekText: Equatable {
+    case text(String)
+    /// The version isn't licensed to Valley for this verse (the SDK said notPermitted).
+    case notInTranslation
+    /// Offline, failed or past the deadline; Try again clears it and loads again.
+    case failed
+}
+
+/// Spinner while a peek verse loads, then "Still working…" after VerseTiming.slowAfter
+/// (the load itself gives up at VerseTiming.deadline and shows Try again).
+private struct PeekLoadingRow: View {
+    let lang: AppLang
+    @State private var slow = false
+
+    var body: some View {
+        HStack(spacing: ValleyTheme.Space.xs) {
+            ProgressView().controlSize(.small)
+            if slow {
+                Text(ShellStrings.t(.stillWorking, lang))
+                    .font(.footnote)
+                    .foregroundStyle(ValleyTheme.metaText)
+            }
+        }
+        .frame(maxWidth: .infinity, minHeight: 24, alignment: .leading)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(ShellStrings.t(slow ? .stillWorking : .loading, lang))
+        .task {
+            try? await Task.sleep(for: .seconds(VerseTiming.slowAfter))
+            guard !Task.isCancelled else { return }
+            slow = true
+        }
+    }
+}
+
+/// The copyright line shown under licensed Scripture: the first non-empty line of the
+/// version's copyright text (the same rule as BibleService.copyrightCaption, so every surface
+/// shows the same words), looked up by version id so any peek Bible gets its own.
+/// Bounded by VerseTiming.deadline and cached for the session.
+enum BibleCopyright {
+    @MainActor private static var cache: [Int: String] = [:]
+
+    @MainActor static func line(versionId: Int) async -> String? {
+        if let cached = cache[versionId] { return cached }
+        let text = await withDeadline(VerseTiming.deadline) { () async -> String? in
+            guard let version = try? await BibleVersionRepository.shared.version(withId: versionId) else { return nil }
+            return version.copyright ?? version.promotionalContent
+        }
+        guard let line = text?
+            .split(whereSeparator: \.isNewline)
+            .map({ $0.trimmingCharacters(in: .whitespaces) })
+            .first(where: { !$0.isEmpty }) else { return nil }
+        cache[versionId] = line
+        return line
     }
 }
 
