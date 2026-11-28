@@ -2,13 +2,17 @@ import SwiftUI
 import YouVersionPlatform
 
 /// One day of a plan as steps: Devotional → Scripture (one step per passage) → Talk It Over.
-/// Floating bottom bar: Previous · Complete · Next. Finishing the last step checks the
-/// reader in for their group (if this is the group's current plan).
+/// Bottom bar (a safe-area inset, so the last line and the copyright scroll clear of it):
+/// Previous · Complete · Next. Finishing the last step checks the reader in for their group
+/// (if this is the group's current plan).
+/// A machine-translated day says so under the devotional and Talk it over titles, with the
+/// original one tap away (MachineTranslationLine). Scripture keeps its licensed-Bible notice.
 struct DailyReaderView: View {
     @Environment(LanguageProfileStore.self) private var languages
     @Environment(GroupStore.self) private var group
     @Environment(\.dismiss) private var dismiss
     @Environment(ContentTranslator.self) private var translator
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var model: DailyReaderModel
     @State private var showDayComplete = false
@@ -50,15 +54,36 @@ struct DailyReaderView: View {
     }
     private var isGroupPlan: Bool { group.plan.id == model.plan.canonicalPlanId }
 
+    /// The language a machine-translated day was written in; nil when it is shown as written.
+    /// `plan.languages` are the languages it was written in, the same rule PlanTranslateMenu uses.
+    /// A shared Spanish plan's English is machine text too (the overview fills it in, and the
+    /// translator pivots through it), so the line names Spanish and View original opens Spanish.
+    private var machineSource: LanguageTag? {
+        let shown = readIn ?? lang.rawValue
+        guard !model.plan.languages.contains(where: { DiscoverSame.lang($0, shown) }) else { return nil }
+        return model.plan.languages.first ?? translator.sourceLanguage(of: model.plan, for: readingLang)
+    }
+
+    /// "Translated by machine from …" for the devotional and Talk it over (not Scripture).
+    private var translationLine: MachineTranslationLine? {
+        machineSource.map { source in
+            MachineTranslationLine(source: source, lang: readingLang) {
+                // The language it was translated from: the reader's own (nil) or that original.
+                readInBinding.wrappedValue = DiscoverSame.lang(source, lang.rawValue) ? nil : source
+            }
+        }
+    }
+
     var body: some View {
-        ZStack(alignment: .bottom) {
+        ZStack {
             stepContent
                 .id(model.step)
                 .transition(.asymmetric(
-                    insertion: .move(edge: stepDirection).combined(with: .opacity),
+                    insertion: reduceMotion ? .opacity : .move(edge: stepDirection).combined(with: .opacity),
                     removal: .opacity
                 ))
-
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
             ReaderControlBar(model: model, lang: readingLang, onComplete: completeStep, onMove: { move(by: $0) })
                 .padding(.bottom, 8)
         }
@@ -75,15 +100,15 @@ struct DailyReaderView: View {
         }
         .overlay {
             if showDayComplete {
-                DayCompleteOverlay(day: model.day.day, lang: readingLang) { dismiss() }
-                    .transition(.opacity.combined(with: .scale(scale: 0.96)))
+                DayCompleteOverlay(day: model.day.day, lang: readingLang, isGroupPlan: isGroupPlan) { dismiss() }
+                    .transition(.valleyReveal)
             }
         }
         .navigationTitle(ReaderStrings.t(.dayOf, readingLang, model.day.day, model.plan.totalDays))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.hidden, for: .tabBar)
-        .animation(.spring(duration: 0.35), value: model.stepIndex)
-        .animation(.easeInOut(duration: 0.25), value: showDayComplete)
+        .valleyAnimation(value: model.stepIndex)
+        .valleyAnimation(ValleyMotion.gentle, value: showDayComplete)
         .sensoryFeedback(.success, trigger: showDayComplete) { _, new in new }
         .onAppear {
             if isGroupPlan { group.currentDay = model.day.day }
@@ -99,7 +124,8 @@ struct DailyReaderView: View {
     @ViewBuilder private var stepContent: some View {
         switch model.step {
         case .devotional:
-            DevotionalStepView(day: shownDay, primary: lang, secondary: secondary, mode: .off)
+            DevotionalStepView(day: shownDay, primary: lang, secondary: secondary, mode: .off,
+                               translationLine: translationLine)
                 .id(readIn ?? lang.rawValue)
         case .scripture(let index):
             ScriptureStepView(reference: model.day.scripture[index], primary: readingLang,
@@ -107,7 +133,7 @@ struct DailyReaderView: View {
                 .id(readingLang)
         case .talkItOver:
             TalkItOverStepView(day: shownDay, primary: lang, labelLang: readingLang, secondary: secondary,
-                               showsGroupTalk: isGroupPlan)
+                               showsGroupTalk: isGroupPlan, translationLine: translationLine)
         }
     }
 
@@ -139,6 +165,7 @@ private struct DevotionalStepView: View {
     let primary: AppLang
     let secondary: AppLang?
     let mode: BilingualSettings.Mode
+    let translationLine: MachineTranslationLine?
 
     /// Top-most visible segment; restored after the bilingual layout changes so the reader
     /// doesn't lose their place.
@@ -156,15 +183,27 @@ private struct DevotionalStepView: View {
                                 .font(.title3)
                                 .foregroundStyle(.secondary)
                         }
+                        translationLine
                     }
-                    .padding(.bottom, 20)
+                    .padding(.bottom, translationLine == nil ? 20 : 8)
                     .id("title")
 
                     ForEach(day.devotional) { segment in
                         BilingualDevotionalCard(segment: segment, primary: primary,
-                                                secondary: secondary, mode: mode)
+                                                secondary: secondary, mode: mode,
+                                                isMachineText: translationLine != nil)
                             .padding(.bottom, 20)
                             .id(segment.id)
+                    }
+
+                    // Machine text: any Scripture inside it is a paraphrase, quote marks or not.
+                    // One note for the day instead of one under every paragraph.
+                    if let translationLine {
+                        Label(VerseActionStrings.t(.paraphraseNote, translationLine.lang), systemImage: "info.circle")
+                            .font(.caption)
+                            .foregroundStyle(ValleyTheme.metaText)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .id("paraphraseNote")
                     }
                 }
                 .scrollTargetLayout()
@@ -259,12 +298,16 @@ private struct TalkItOverStepView: View {
     let labelLang: AppLang
     let secondary: AppLang?
     let showsGroupTalk: Bool
+    let translationLine: MachineTranslationLine?
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                Text(ReaderStrings.t(.talkItOver, labelLang))
-                    .font(.title.weight(.bold))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(ReaderStrings.t(.talkItOver, labelLang))
+                        .font(.title.weight(.bold))
+                    translationLine
+                }
 
                 ForEach(day.prompts) { prompt in
                     PromptCard(prompt: prompt, primary: primary, labelLang: labelLang, secondary: secondary)
@@ -423,23 +466,43 @@ private struct ReaderControlBar: View {
     }
 }
 
+/// The material fades in, the seal settles on the one celebrate spring (drawn on iOS 26), and on
+/// a group plan your avatar joins today's readers once the check-in is stored. "Your group can
+/// see you've checked in" appears only then, so it is never said on a personal plan or before
+/// it is true. Reduce Motion: the overlay and avatars fade, and the seal shows at full size.
 private struct DayCompleteOverlay: View {
     let day: Int
     let lang: AppLang
+    let isGroupPlan: Bool
     let onDone: () -> Void
+
+    @Environment(GroupStore.self) private var group
+    @Environment(LanguageProfileStore.self) private var languages
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var sealShown = false
+
+    private var checkedIn: Bool {
+        isGroupPlan && group.isComplete(memberId: languages.currentMemberId, day: day)
+    }
 
     var body: some View {
         ZStack {
             Rectangle().fill(.ultraThinMaterial).ignoresSafeArea()
             VStack(spacing: 16) {
-                Image(systemName: "checkmark.seal.fill")
-                    .font(.system(size: 72))
-                    .foregroundStyle(.green)
-                    .symbolEffect(.bounce, options: .nonRepeating)
+                seal
+                    .scaleEffect(sealShown || reduceMotion ? 1 : 0.6)
+                    .opacity(sealShown ? 1 : 0)
+                    .accessibilityHidden(true)
                 Text(ReaderStrings.t(.dayComplete, lang, day))
                     .font(.title.weight(.bold))
-                Text(ReaderStrings.t(.dayCompleteBody, lang))
-                    .foregroundStyle(.secondary)
+                if checkedIn {
+                    Text(ReaderStrings.t(.dayCompleteBody, lang))
+                        .foregroundStyle(ValleyTheme.metaText)
+                        .transition(.opacity)
+                }
+                if isGroupPlan {
+                    GroupProgressStrip(day: day)
+                }
                 Button(ReaderStrings.t(.backToPlan, lang), action: onDone)
                     .buttonStyle(.borderedProminent)
                     .tint(ValleyTheme.accent)
@@ -449,20 +512,59 @@ private struct DayCompleteOverlay: View {
             }
             .padding(32)
             .multilineTextAlignment(.center)
+            .valleyAnimation(value: checkedIn)
         }
+        .onAppear {
+            withAnimation(ValleyMotion.resolved(ValleyMotion.celebrate, reduceMotion: reduceMotion)) { sealShown = true }
+        }
+    }
+
+    @ViewBuilder private var seal: some View {
+        let base = Image(systemName: "checkmark.seal.fill")
+            .font(.system(size: 72))
+            .foregroundStyle(.green)
+        if #available(iOS 26.0, *) {
+            base.symbolEffect(.drawOn, isActive: !sealShown)
+        } else {
+            base.symbolEffect(.bounce, options: .nonRepeating, value: sealShown)
+        }
+    }
+}
+
+/// "Translated by machine from English · View original" under a machine-translated day's title.
+/// Static: it never animates and cannot be dismissed. Tapping it shows the day as written.
+private struct MachineTranslationLine: View {
+    let source: LanguageTag
+    /// The language the day is shown in; the line is written in it.
+    let lang: AppLang
+    let onViewOriginal: () -> Void
+
+    var body: some View {
+        Button(action: onViewOriginal) {
+            let from = VerseActionStrings.t(.studyAidSource, lang, ContentTranslator.displayName(of: source, in: lang))
+            let original = Text(PlanStrings.t(.viewOriginal, lang)).foregroundStyle(ValleyTheme.accentText)
+            Text("\(Image(systemName: "translate")) \(from) · \(original)")
+                .font(.caption)
+                .foregroundStyle(ValleyTheme.metaText)
+                .multilineTextAlignment(.leading)
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
     }
 }
 
 // MARK: - Layout
 
 private extension View {
-    /// Comfortable reading measure, room for the floating pill above and bar below.
+    /// Comfortable reading measure and room for the floating translate pill above. The reader
+    /// bar is a safe-area inset, so the scroll view already ends above it.
     func readerColumn() -> some View {
         self
             .frame(maxWidth: 680, alignment: .leading)
             .frame(maxWidth: .infinity)
             .padding(.horizontal, 22)
             .padding(.top, 52)
-            .padding(.bottom, 120)
+            .padding(.bottom, ValleyTheme.Space.l)
     }
 }

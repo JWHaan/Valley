@@ -7,6 +7,9 @@ import YouVersionPlatform
 //   A `.quote` without a reference always carries the `unofficialQuote` label.
 // - A `.paragraph` that quotes Scripture in running prose (contains “ or 「) carries the
 //   `paraphraseNote` caption, since that text is the plan writer's rendering.
+// - Machine-translated text (`isMachineText`) quotes Scripture as a paraphrase whether or not the
+//   translation kept the quote marks, so DailyReaderView shows the note once for the whole day
+//   and the per-paragraph note is left out here.
 //   Known affected content (content is labelled here, never edited):
 //   - Data/SeedPlanData.swift, Day 3 (ISA 43:1-3), paragraph `d3-p1` in en, zh-Hans, ms and ta
 //     (each opens with “). It has no reference, so it gets the note but no Read button.
@@ -22,6 +25,8 @@ struct BilingualDevotionalCard: View {
     let primary: AppLang
     let secondary: AppLang?
     let mode: BilingualSettings.Mode
+    /// The text is a machine translation; the reader shows one paraphrase note for the day.
+    var isMachineText = false
 
     @ScaledMetric(relativeTo: .body) private var lineSpacing: CGFloat = 7
 
@@ -79,10 +84,10 @@ struct BilingualDevotionalCard: View {
                     .foregroundStyle(emphasis ? Color.primary.opacity(0.9) : .secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .textSelection(.enabled)
-                if Self.quotesScripture(text) {
+                if !isMachineText, Self.quotesScripture(text) {
                     Label(VerseActionStrings.t(.paraphraseNote, lang), systemImage: "info.circle")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(ValleyTheme.metaText)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 // One Read button per segment, on the primary block, in the reader's UI language.

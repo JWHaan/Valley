@@ -74,7 +74,7 @@ struct PlanTranslateMenu: View {
 
     private func option(_ tag: LanguageTag, name: String) -> some View {
         Button {
-            withAnimation(.easeInOut(duration: 0.25)) {
+            withValleyAnimation(ValleyMotion.quick) {
                 readIn = DiscoverSame.lang(tag, uiLang.rawValue) ? nil : tag
             }
         } label: {
