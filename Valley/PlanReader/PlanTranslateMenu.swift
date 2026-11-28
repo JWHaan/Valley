@@ -59,12 +59,14 @@ struct PlanTranslateMenu: View {
             .font(.footnote.weight(.semibold))
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
-            .foregroundStyle(readIn == nil ? Color.primary : Color.white)
+            // Picked language: an ink capsule with a background-coloured label, so it stays legible
+            // in dark mode (the app tint is ink, which is white there).
+            .foregroundStyle(readIn == nil ? Color.primary : Color(.systemBackground))
             .background {
                 if readIn == nil {
                     Capsule().fill(.regularMaterial)
                 } else {
-                    Capsule().fill(Color.accentColor)
+                    Capsule().fill(ValleyTheme.ink)
                 }
             }
             .shadow(color: .black.opacity(0.1), radius: 8, y: 3)
