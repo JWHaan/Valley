@@ -672,9 +672,9 @@ private struct PeekLoadingRow: View {
     }
 }
 
-/// The copyright line shown under licensed Scripture: the first non-empty line of the
-/// version's copyright text (the same rule as BibleService.copyrightCaption, so every surface
-/// shows the same words), looked up by version id so any peek Bible gets its own.
+/// The copyright line shown under licensed Scripture, picked by BibleService.copyrightLine(from:)
+/// (the same rule as BibleService.copyrightCaption, so every surface shows the same words),
+/// looked up by version id so any peek Bible gets its own.
 /// Bounded by VerseTiming.deadline and cached for the session.
 enum BibleCopyright {
     @MainActor private static var cache: [Int: String] = [:]
@@ -685,10 +685,7 @@ enum BibleCopyright {
             guard let version = try? await BibleVersionRepository.shared.version(withId: versionId) else { return nil }
             return version.copyright ?? version.promotionalContent
         }
-        guard let line = text?
-            .split(whereSeparator: \.isNewline)
-            .map({ $0.trimmingCharacters(in: .whitespaces) })
-            .first(where: { !$0.isEmpty }) else { return nil }
+        guard let text, let line = BibleService.copyrightLine(from: text) else { return nil }
         cache[versionId] = line
         return line
     }
