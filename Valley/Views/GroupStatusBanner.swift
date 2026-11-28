@@ -20,7 +20,7 @@ struct GroupStatusBanner: View {
                         .font(.subheadline.weight(.semibold))
                     Text(error)
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(ValleyTheme.metaText)
                         .lineLimit(2)
                 }
                 Spacer(minLength: 8)
@@ -43,7 +43,7 @@ struct GroupStatusBanner: View {
             }
             .padding(12)
             .background(Color.orange.opacity(0.12), in: .rect(cornerRadius: 12))
-            .transition(.move(edge: .top).combined(with: .opacity))
+            .transition(.valleyReveal)
             .accessibilityElement(children: .combine)
         }
     }

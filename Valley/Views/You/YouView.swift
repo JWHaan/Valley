@@ -124,7 +124,7 @@ struct YouView: View {
 
                 Text(profileLine)
                     .font(.callout)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(ValleyTheme.metaText)
 
                 if !group.members.isEmpty {
                     groupLine
@@ -268,7 +268,7 @@ struct YouView: View {
                         .controlSize(.small)
                     Text(ShellStrings.t(.stillWorking, lang))
                         .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(ValleyTheme.metaText)
                 }
                 .frame(minHeight: 44)
                 .accessibilityElement(children: .combine)
@@ -276,7 +276,7 @@ struct YouView: View {
                 HStack(spacing: 12) {
                     Text(ShellStrings.failure(lang))
                         .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(ValleyTheme.metaText)
                     Spacer(minLength: 8)
                     RetryButton(lang: lang) {
                         groupRetryToken += 1
@@ -340,7 +340,6 @@ private struct YouSubTabBar: View {
     let lang: AppLang
 
     @Namespace private var underline
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ScaledMetric(relativeTo: .body) private var labelSize: CGFloat = 18
 
     var body: some View {
@@ -365,7 +364,7 @@ private struct YouSubTabBar: View {
         let isSelected = selection == segment
         return Button {
             guard !isSelected else { return }
-            withAnimation(reduceMotion ? nil : .snappy(duration: 0.25)) { selection = segment }
+            withValleyAnimation(ValleyMotion.quick) { selection = segment }
         } label: {
             Text(title(segment))
                 .font(.system(size: labelSize, weight: isSelected ? .medium : .regular))
@@ -461,7 +460,7 @@ private struct StatCard: View {
             if let caption {
                 Text(caption)
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(ValleyTheme.metaText)
                     .lineLimit(2)
                     .padding(.top, 6)
             }
@@ -477,7 +476,7 @@ private struct StatCard: View {
                     .foregroundStyle(ValleyTheme.ink)
                 Text(title)
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(ValleyTheme.metaText)
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 8)
@@ -509,7 +508,7 @@ private struct ProfileRow: View {
             if let value {
                 Text(value)
                     .font(.body)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(ValleyTheme.metaText)
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
                     .layoutPriority(1)
