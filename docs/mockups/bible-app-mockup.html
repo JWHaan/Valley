@@ -1,0 +1,672 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bible App Mockup</title>
+<style>
+  :root {
+    --red: #e8433a;
+    --ink: #121212;
+    --muted: #6b6b6b;
+    --line: #ececec;
+    --card: #f5f4f2;
+    --serif: "Iowan Old Style", "Palatino", Georgia, serif;
+    --sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", Arial, sans-serif;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    min-height: 100vh;
+    display: grid;
+    place-items: center;
+    font-family: var(--sans);
+    color: var(--ink);
+    background: radial-gradient(120% 90% at 85% 75%, #f07a62 0%, #f6b7a4 35%, #f8ece6 65%, #f7f3f1 100%);
+    padding: 40px 16px;
+  }
+
+  /* ---------- Phone frame ---------- */
+  .phone {
+    width: 390px; height: 844px;
+    border-radius: 58px;
+    background: #1b1b1d;
+    padding: 12px;
+    box-shadow: 0 0 0 2px #3a3a3c, 0 40px 80px -20px rgba(80, 20, 10, .45), inset 0 0 0 1px #000;
+    position: relative;
+  }
+  .screen {
+    width: 100%; height: 100%;
+    border-radius: 46px;
+    background: #fff;
+    overflow: hidden;
+    position: relative;
+    display: flex; flex-direction: column;
+  }
+  .island {
+    position: absolute; top: 11px; left: 50%; transform: translateX(-50%);
+    width: 122px; height: 35px; border-radius: 20px; background: #000; z-index: 20;
+  }
+  .status {
+    height: 50px; flex: none;
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 6px 30px 0 36px;
+    font-weight: 600; font-size: 16px;
+  }
+  .status .icons { display: flex; gap: 6px; align-items: center; }
+
+  /* ---------- Views ---------- */
+  .view { display: none; flex: 1; min-height: 0; position: relative; overflow-y: auto; scrollbar-width: none; }
+  .view::-webkit-scrollbar { display: none; }
+  .view.active { display: block; }
+
+  /* ---------- Bottom nav ---------- */
+  .tabbar {
+    flex: none; height: 84px;
+    display: grid; grid-template-columns: repeat(5, 1fr);
+    border-top: 1px solid var(--line);
+    padding-top: 8px; background: #fff;
+  }
+  .tab {
+    display: flex; flex-direction: column; align-items: center; gap: 4px;
+    font-size: 11px; color: #8a8a8a; cursor: pointer; border: 0; background: none;
+    font-family: inherit;
+  }
+  .tab svg { width: 24px; height: 24px; }
+  .tab.active { color: var(--ink); font-weight: 600; }
+  .home-bar {
+    position: absolute; bottom: 8px; left: 50%; transform: translateX(-50%);
+    width: 134px; height: 5px; border-radius: 3px; background: #111;
+  }
+
+  /* ---------- Home ---------- */
+  .seg { display: flex; gap: 22px; padding: 6px 20px 0; border-bottom: 1px solid var(--line); }
+  .seg button {
+    background: none; border: 0; font-family: inherit; cursor: pointer;
+    font-size: 20px; font-weight: 700; color: #9a9a9a; padding-bottom: 8px;
+    border-bottom: 3px solid transparent;
+  }
+  .seg button.on { color: var(--ink); border-color: var(--red); }
+
+  .greet {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 14px 20px 8px;
+  }
+  .greet .hello { display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 700; letter-spacing: .12em; }
+  .greet .right { display: flex; align-items: center; gap: 14px; font-size: 14px; font-weight: 600; }
+  .bell { position: relative; }
+  .bell .dot {
+    position: absolute; top: -5px; right: -6px;
+    background: var(--red); color: #fff; font-size: 10px; font-weight: 700;
+    width: 16px; height: 16px; border-radius: 50%; display: grid; place-items: center;
+  }
+  .avatar {
+    width: 32px; height: 32px; border-radius: 50%;
+    background: linear-gradient(135deg, #f4c7c0, #c98b84);
+    display: grid; place-items: center; color: #fff; font-weight: 700; font-size: 13px;
+    border: 2px solid #fff; box-shadow: 0 0 0 1.5px #f0a69c;
+  }
+
+  .card { margin: 10px 16px; border-radius: 18px; }
+  .welcome {
+    background: var(--card); padding: 16px;
+    display: flex; gap: 14px; align-items: center;
+  }
+  .welcome small { color: var(--muted); font-size: 12px; }
+  .welcome h3 { font-size: 17px; line-height: 1.25; margin: 4px 0 10px; }
+  .pill {
+    display: inline-block; background: #e3e1de; border: 0; border-radius: 999px;
+    padding: 7px 14px; font-size: 13px; font-weight: 600; cursor: pointer; font-family: inherit;
+  }
+  .badge { flex: none; text-align: center; font-size: 12px; font-weight: 600; color: var(--muted); }
+  .ring { width: 78px; height: 78px; position: relative; margin-bottom: 4px; }
+  .ring svg { position: absolute; inset: 0; }
+
+  .votd {
+    position: relative; overflow: hidden; color: #fff; min-height: 340px;
+    background: linear-gradient(180deg, #8a8079 0%, #5d625c 40%, #2f3a35 100%);
+    padding: 18px 20px 14px; display: flex; flex-direction: column;
+  }
+  .votd .hills { position: absolute; inset: auto 0 0 0; width: 100%; height: 70%; }
+  .votd > * { position: relative; }
+  .votd .label { font-size: 12px; opacity: .85; }
+  .votd .ref { font-size: 20px; font-weight: 700; margin-top: 2px; }
+  .votd blockquote {
+    font-family: var(--serif); font-size: 25px; line-height: 1.3; margin: 26px 0 auto;
+  }
+  .votd .actions { display: flex; justify-content: space-around; margin-top: 30px; font-size: 12px; }
+  .votd .actions button {
+    background: none; border: 0; color: #fff; cursor: pointer; font-family: inherit; font-size: 12px;
+    display: flex; flex-direction: column; align-items: center; gap: 4px;
+  }
+  .votd .actions svg { width: 20px; height: 20px; }
+
+  .section-h { display: flex; align-items: center; justify-content: space-between; padding: 18px 20px 4px; }
+  .section-h h4 { font-size: 17px; }
+  .chip { background: var(--card); border-radius: 999px; padding: 4px 10px; font-size: 12px; font-weight: 600; display: inline-flex; gap: 4px; align-items: center; }
+
+  .guided { display: flex; gap: 12px; overflow-x: auto; padding: 8px 16px 20px; scrollbar-width: none; }
+  .guided::-webkit-scrollbar { display: none; }
+  .g-card {
+    flex: none; width: 150px; height: 190px; border-radius: 16px; color: #fff; padding: 12px;
+    display: flex; flex-direction: column; justify-content: flex-end; font-weight: 700; font-size: 15px;
+  }
+  .g-card span { font-size: 11px; font-weight: 500; opacity: .85; }
+
+  /* ---------- Bible reader ---------- */
+  .reader-head { position: sticky; top: 0; z-index: 5; background: #fff; border-bottom: 1px solid var(--line); }
+  .reader-top { display: flex; align-items: center; gap: 8px; padding: 8px 16px 10px; }
+  .reader-top .book, .ver {
+    background: var(--card); border: 0; border-radius: 999px; padding: 8px 14px; cursor: pointer;
+    font: 700 15px var(--sans); color: var(--ink);
+  }
+  .reader-top .ver { font-size: 13px; padding: 8px 12px; }
+  .reader-top .sp { flex: 1; }
+  .icon-btn {
+    width: 34px; height: 34px; border-radius: 50%; border: 0; background: var(--card); color: var(--ink);
+    display: grid; place-items: center; cursor: pointer; flex: none;
+  }
+  .icon-btn svg { width: 18px; height: 18px; }
+  .icon-btn.on { background: var(--ink); color: #fff; }
+  .reader-top .peek-ver { display: flex; align-items: center; gap: 5px; background: #fdecea; color: var(--red); }
+  .reader-top .peek-ver svg { width: 15px; height: 15px; }
+
+  /* Peek: the verse in a second language drops down under the tapped verse */
+  .peek {
+    display: block; margin: 8px 0 12px; padding: 10px 12px; background: var(--card); border-radius: 12px;
+    font-size: 16px; line-height: 1.5; border-left: 3px solid var(--red); cursor: default;
+    transform-origin: top; animation: drop .28s cubic-bezier(.2,.8,.3,1);
+  }
+  @keyframes drop { from { opacity: 0; transform: translateY(-8px) scaleY(.85); } to { opacity: 1; transform: none; } }
+  .peek small { display: flex; align-items: center; gap: 10px; font: 700 11px var(--sans); color: var(--muted); letter-spacing: .06em; margin-bottom: 2px; }
+  .peek small span { flex: 1; }
+  .peek small button { border: 0; background: none; cursor: pointer; font: 700 11px var(--sans); color: var(--red); padding: 2px 0; }
+  .peek small .peek-close { color: var(--muted); font-size: 13px; }
+  .sample { font: 12px var(--sans); color: var(--muted); text-align: center; margin-top: 24px; }
+  /* end-of-chapter room so any verse (even the last) can sit at the top of the screen */
+  .reader::after { content: ""; display: block; height: 520px; }
+  @keyframes flash { 0% { box-shadow: 0 0 0 3px rgba(232,67,58,.6); } 100% { box-shadow: 0 0 0 3px rgba(232,67,58,0); } }
+  .flash { animation: flash 1.6s ease-out; border-radius: 6px; }
+
+  /* translation picker sheet */
+  .sheet-bg { position: absolute; inset: 0; background: rgba(0,0,0,.35); z-index: 40; display: none; align-items: flex-end; }
+  .sheet-bg.show { display: flex; }
+  .sheet { background: #fff; width: 100%; border-radius: 22px 22px 0 0; padding: 10px 16px 34px; }
+  .grab { width: 40px; height: 5px; border-radius: 3px; background: #ddd; margin: 0 auto 12px; }
+  .sheet h4 { font-size: 17px; margin-bottom: 2px; }
+  .sheet p.hint { font-size: 13px; color: var(--muted); margin-bottom: 10px; }
+  .opt {
+    display: flex; align-items: center; gap: 12px; padding: 12px 4px; width: 100%; cursor: pointer;
+    background: none; border: 0; border-top: 1px solid var(--line); font: inherit; text-align: left; color: inherit;
+  }
+  .opt .code { width: 46px; height: 46px; border-radius: 10px; background: var(--card); display: grid; place-items: center; font-weight: 800; font-size: 10px; }
+  .opt b { display: block; font-size: 15px; }
+  .opt span { font-size: 13px; color: var(--muted); }
+  .opt .tick { margin-left: auto; color: var(--red); font-weight: 800; visibility: hidden; }
+  .opt.cur .tick { visibility: visible; }
+  .reader { padding: 24px 24px 40px; font-family: var(--serif); font-size: 20px; line-height: 1.7; }
+  .reader h2 { font-family: var(--sans); font-size: 13px; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); text-align: center; margin-bottom: 4px; }
+  .reader .chap { text-align: center; font-size: 56px; font-weight: 400; line-height: 1; margin-bottom: 20px; }
+  .reader h5 { font-family: var(--sans); font-size: 15px; margin: 6px 0 10px; }
+  .v { cursor: pointer; border-radius: 3px; transition: background .15s; }
+  .v sup { font-family: var(--sans); font-size: 11px; color: var(--muted); margin-right: 3px; }
+  .v.hl { background: #fde7a8; }
+  .v.sel { text-decoration: underline dotted #999; text-underline-offset: 4px; }
+  .toast {
+    position: absolute; left: 16px; right: 16px; bottom: 96px; z-index: 30;
+    background: #fff; border-radius: 16px; box-shadow: 0 12px 30px rgba(0,0,0,.18);
+    padding: 12px 14px; display: none; gap: 10px; align-items: center;
+  }
+  .toast.show { display: flex; }
+  .swatch { width: 28px; height: 28px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1px #ddd; cursor: pointer; }
+  .toast .t-actions { margin-left: auto; display: flex; gap: 14px; font-size: 13px; font-weight: 600; }
+  .toast .t-actions button { background: none; border: 0; font: inherit; cursor: pointer; }
+
+  /* ---------- Plans ---------- */
+  .page-h { padding: 8px 20px 4px; font-size: 30px; font-weight: 800; }
+  .sub-tabs { display: flex; gap: 8px; padding: 10px 20px; }
+  .sub-tabs span { padding: 7px 14px; border-radius: 999px; background: var(--card); font-size: 13px; font-weight: 600; }
+  .sub-tabs span.on { background: var(--ink); color: #fff; }
+  .plan { display: flex; gap: 14px; padding: 12px 20px; align-items: center; }
+  .plan .thumb { width: 92px; height: 92px; border-radius: 14px; flex: none; }
+  .plan h4 { font-size: 16px; margin-bottom: 4px; }
+  .plan p { font-size: 13px; color: var(--muted); }
+  .bar { height: 5px; background: #eee; border-radius: 3px; margin-top: 10px; overflow: hidden; }
+  .bar i { display: block; height: 100%; background: var(--red); border-radius: 3px; }
+
+  /* ---------- Discover ---------- */
+  .search {
+    margin: 8px 20px 14px; background: var(--card); border-radius: 12px; padding: 12px 14px;
+    display: flex; gap: 8px; align-items: center; color: #8a8a8a; font-size: 15px;
+  }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 0 20px 24px; }
+  .tile { height: 110px; border-radius: 16px; padding: 12px; color: #fff; font-weight: 700; display: flex; align-items: flex-end; font-size: 16px; }
+
+  /* ---------- More ---------- */
+  .profile { display: flex; gap: 14px; align-items: center; padding: 14px 20px 18px; }
+  .profile .avatar { width: 60px; height: 60px; font-size: 22px; }
+  .list a {
+    display: flex; align-items: center; gap: 14px; padding: 15px 20px; border-top: 1px solid var(--line);
+    color: inherit; text-decoration: none; font-size: 16px;
+  }
+  .list a::after { content: "›"; margin-left: auto; color: #bbb; font-size: 22px; }
+  .list .ic { width: 32px; height: 32px; border-radius: 9px; display: grid; place-items: center; font-size: 16px; }
+
+  body { grid-template-rows: auto auto; gap: 16px; }
+  .note { text-align: center; font-size: 12px; color: #6a4b43; }
+</style>
+</head>
+<body>
+
+<div class="phone">
+  <div class="screen">
+    <div class="island"></div>
+    <div class="status">
+      <span>9:41</span>
+      <span class="icons">
+        <svg width="18" height="12" viewBox="0 0 18 12"><rect x="0" y="8" width="3" height="4" rx="1"/><rect x="5" y="5" width="3" height="7" rx="1"/><rect x="10" y="2.5" width="3" height="9.5" rx="1"/><rect x="15" y="0" width="3" height="12" rx="1"/></svg>
+        <svg width="16" height="12" viewBox="0 0 16 12"><path d="M8 11.5 5.6 9a3.4 3.4 0 0 1 4.8 0zM3.5 7a6.4 6.4 0 0 1 9 0l1.4-1.4a8.4 8.4 0 0 0-11.8 0zM.7 4.2a10.4 10.4 0 0 1 14.6 0L16 3.5A11.4 11.4 0 0 0 0 3.5z"/></svg>
+        <svg width="26" height="12" viewBox="0 0 26 12"><rect x=".5" y=".5" width="22" height="11" rx="3" fill="none" stroke="currentColor" opacity=".4"/><rect x="2" y="2" width="19" height="8" rx="2"/><rect x="24" y="4" width="1.5" height="4" rx=".7" opacity=".4"/></svg>
+      </span>
+    </div>
+
+    <!-- ================= HOME ================= -->
+    <section class="view active" id="v-home">
+      <div class="seg">
+        <button class="on">Today</button>
+        <button>Community</button>
+      </div>
+      <div class="greet">
+        <div class="hello">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+          GOOD MORNING, MATT
+        </div>
+        <div class="right">
+          <span title="Streak">⚡ 5</span>
+          <span class="bell">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.9 1.9 0 0 0 3.4 0"/></svg>
+            <span class="dot">1</span>
+          </span>
+          <span class="avatar">M</span>
+        </div>
+      </div>
+
+      <div class="card welcome">
+        <div style="flex:1">
+          <small>Welcome</small>
+          <h3>Let's explore four ways you can connect with the Bible.</h3>
+          <button class="pill">Get Started</button>
+        </div>
+        <div class="badge">
+          <div class="ring">
+            <svg viewBox="0 0 80 80">
+              <circle cx="40" cy="40" r="34" fill="none" stroke="#eadfdc" stroke-width="6"/>
+              <circle cx="40" cy="40" r="34" fill="none" stroke="#b4535a" stroke-width="6" stroke-linecap="round"
+                      stroke-dasharray="213.6" stroke-dashoffset="106.8" transform="rotate(-90 40 40)"/>
+              <circle cx="40" cy="40" r="27" fill="#f3e6d3"/>
+              <path d="M20 52 C30 40 36 44 40 38 C46 30 52 40 60 36 L60 58 L20 58Z" fill="#c98a6a"/>
+              <circle cx="48" cy="30" r="5" fill="#e8b16c"/>
+              <rect x="34" y="22" width="12" height="18" rx="2" fill="none" stroke="#6b3a3f" stroke-width="2"/>
+            </svg>
+          </div>
+          2/4
+        </div>
+      </div>
+
+      <div class="card votd">
+        <svg class="hills" viewBox="0 0 360 240" preserveAspectRatio="none">
+          <path d="M0 90 Q60 60 120 85 T240 70 T360 80 V240 H0Z" fill="#6e7570" opacity=".55"/>
+          <path d="M0 130 Q70 100 150 125 T300 110 T360 120 V240 H0Z" fill="#4e5953" opacity=".7"/>
+          <path d="M0 170 Q90 145 180 165 T360 155 V240 H0Z" fill="#33403a" opacity=".85"/>
+          <path d="M0 205 Q100 185 200 200 T360 195 V240 H0Z" fill="#1f2924"/>
+        </svg>
+        <div class="label">Verse of the Day</div>
+        <div class="ref">1 John 4:11</div>
+        <blockquote>Beloved, if God loved us in this way, we also ought to love one another.</blockquote>
+        <div class="actions">
+          <button id="like">
+            <svg viewBox="0 0 24 24" fill="#ff4d4d"><path d="M12 21s-7.5-4.6-9.6-9.2C.8 8.3 3 4.5 6.7 4.5c2.2 0 3.6 1.2 5.3 3 1.7-1.8 3.1-3 5.3-3 3.7 0 5.9 3.8 4.3 7.3C19.5 16.4 12 21 12 21z"/></svg>
+            <span id="likes">77.8M</span>
+          </button>
+          <button>
+            <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><path d="M12 3v13M7 8l5-5 5 5M5 14v6h14v-6"/></svg>
+            48.8K
+          </button>
+          <button>
+            <svg viewBox="0 0 24 24" fill="#fff"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>
+            More
+          </button>
+        </div>
+      </div>
+
+      <div class="section-h">
+        <h4>Guided Scripture</h4>
+        <span class="chip">🔥 149</span>
+      </div>
+      <div class="guided">
+        <div class="g-card" style="background:linear-gradient(160deg,#c46a4f,#5b2a22)"><span>5 min</span>Peace in Anxiety</div>
+        <div class="g-card" style="background:linear-gradient(160deg,#5b7f8f,#1f3540)"><span>4 min</span>Love Your Neighbor</div>
+        <div class="g-card" style="background:linear-gradient(160deg,#a89257,#4a3f1f)"><span>6 min</span>Rest for the Weary</div>
+      </div>
+    </section>
+
+    <!-- ================= BIBLE ================= -->
+    <section class="view" id="v-bible">
+      <div class="reader-head">
+        <div class="reader-top">
+          <button class="book">1 John 4 ▾</button>
+          <button class="ver" id="verA" data-slot="a">WEB ▾</button>
+          <span class="sp"></span>
+          <button class="ver peek-ver" id="verB" data-slot="b" title="Language used by Peek"></button>
+        </div>
+      </div>
+      <div class="reader" id="reader"></div>
+      <div class="toast" id="toast">
+        <span class="swatch" data-c="#fde7a8" style="background:#fde7a8"></span>
+        <span class="swatch" data-c="#cdeccd" style="background:#cdeccd"></span>
+        <span class="swatch" data-c="#cfe3fb" style="background:#cfe3fb"></span>
+        <span class="swatch" data-c="#f9d2dc" style="background:#f9d2dc"></span>
+        <span class="swatch" data-c="" style="background:#fff"></span>
+        <div class="t-actions"><button id="peekBtn">Peek</button><button>Share</button></div>
+      </div>
+    </section>
+
+    <!-- ================= PLANS ================= -->
+    <section class="view" id="v-plans">
+      <div class="page-h">Plans</div>
+      <div class="sub-tabs"><span class="on">My Plans</span><span>Find Plans</span><span>Saved</span></div>
+      <div class="plan">
+        <div class="thumb" style="background:linear-gradient(135deg,#e8826a,#7a2f2a)"></div>
+        <div style="flex:1"><h4>Learning to Love Well</h4><p>Day 3 of 7</p><div class="bar"><i style="width:43%"></i></div></div>
+      </div>
+      <div class="plan">
+        <div class="thumb" style="background:linear-gradient(135deg,#7aa6b4,#24414d)"></div>
+        <div style="flex:1"><h4>Psalms of Rest</h4><p>Day 11 of 30</p><div class="bar"><i style="width:37%"></i></div></div>
+      </div>
+      <div class="plan">
+        <div class="thumb" style="background:linear-gradient(135deg,#c9b06e,#5a4a1d)"></div>
+        <div style="flex:1"><h4>The Gospel of John</h4><p>Day 19 of 21</p><div class="bar"><i style="width:90%"></i></div></div>
+      </div>
+      <div class="plan">
+        <div class="thumb" style="background:linear-gradient(135deg,#9a8bc4,#352b5a)"></div>
+        <div style="flex:1"><h4>Prayer Basics</h4><p>Not started</p><div class="bar"><i style="width:0"></i></div></div>
+      </div>
+    </section>
+
+    <!-- ================= DISCOVER ================= -->
+    <section class="view" id="v-discover">
+      <div class="page-h">Discover</div>
+      <div class="search">🔍 Search plans, verses, videos</div>
+      <div class="grid">
+        <div class="tile" style="background:linear-gradient(160deg,#e07a5f,#8c3b2c)">Anxiety</div>
+        <div class="tile" style="background:linear-gradient(160deg,#6b9aa8,#2a4b55)">Hope</div>
+        <div class="tile" style="background:linear-gradient(160deg,#b39b5c,#5c4b20)">Prayer</div>
+        <div class="tile" style="background:linear-gradient(160deg,#8f7bb8,#3d3163)">Relationships</div>
+        <div class="tile" style="background:linear-gradient(160deg,#6aa07a,#2c5236)">Healing</div>
+        <div class="tile" style="background:linear-gradient(160deg,#c56b8a,#5e2740)">Love</div>
+        <div class="tile" style="background:linear-gradient(160deg,#5f7ec4,#26345e)">New to Faith</div>
+        <div class="tile" style="background:linear-gradient(160deg,#c49a6c,#5e3f22)">Forgiveness</div>
+      </div>
+    </section>
+
+    <!-- ================= MORE ================= -->
+    <section class="view" id="v-more">
+      <div class="profile">
+        <span class="avatar">M</span>
+        <div><div style="font-weight:800;font-size:20px">Matt</div><div style="color:var(--muted);font-size:14px">⚡ 5-day streak · 12 badges</div></div>
+      </div>
+      <div class="list">
+        <a href="#"><span class="ic" style="background:#fde7a8">🖍️</span>Highlights</a>
+        <a href="#"><span class="ic" style="background:#cfe3fb">📝</span>Notes</a>
+        <a href="#"><span class="ic" style="background:#f9d2dc">🔖</span>Bookmarks</a>
+        <a href="#"><span class="ic" style="background:#cdeccd">🙏</span>Prayer</a>
+        <a href="#"><span class="ic" style="background:#eee">🖼️</span>Images</a>
+        <a href="#"><span class="ic" style="background:#eee">👥</span>Friends</a>
+        <a href="#"><span class="ic" style="background:#eee">⚙️</span>Settings</a>
+      </div>
+    </section>
+
+    <!-- ================= TAB BAR ================= -->
+    <nav class="tabbar">
+      <button class="tab active" data-v="home">
+        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 3 3 10v11h6v-6h6v6h6V10z"/></svg>Home
+      </button>
+      <button class="tab" data-v="bible">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M5 17h14"/></svg>Bible
+      </button>
+      <button class="tab" data-v="plans">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="m8.5 12 2.5 2.5 5-5"/></svg>Plans
+      </button>
+      <button class="tab" data-v="discover">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>Discover
+      </button>
+      <button class="tab" data-v="more">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 7h16M4 12h16M4 17h16"/></svg>More
+      </button>
+    </nav>
+    <div class="home-bar"></div>
+
+    <!-- translation picker -->
+    <div class="sheet-bg" id="sheetBg">
+      <div class="sheet">
+        <div class="grab"></div>
+        <h4 id="sheetTitle">Choose translation</h4>
+        <p class="hint" id="sheetHint"></p>
+        <div id="sheetList"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="note">Design mockup · Scripture: WEB, Reina-Valera 1909, Louis Segond 1910, Luther 1912 (all public domain)</div>
+
+<script>
+  // Tab navigation
+  document.querySelectorAll('.tab').forEach(t => t.onclick = () => {
+    document.querySelectorAll('.tab').forEach(x => x.classList.toggle('active', x === t));
+    document.querySelectorAll('.view').forEach(v => v.classList.toggle('active', v.id === 'v-' + t.dataset.v));
+    document.getElementById('toast').classList.remove('show');
+  });
+
+  // Today / Community toggle
+  document.querySelectorAll('.seg button').forEach(b => b.onclick = () =>
+    document.querySelectorAll('.seg button').forEach(x => x.classList.toggle('on', x === b)));
+
+  // Like toggle
+  let liked = true;
+  document.getElementById('like').onclick = () => {
+    liked = !liked;
+    document.getElementById('likes').textContent = liked ? '77.8M' : '77.7M';
+    document.querySelector('#like path').setAttribute('fill', liked ? '#ff4d4d' : 'none');
+    document.querySelector('#like path').setAttribute('stroke', '#fff');
+  };
+
+  /* =====================================================================
+     PEEK READER — tap a verse, peek it in another language
+     All texts are public-domain translations.
+     ===================================================================== */
+  const BIBLE = {
+    WEB: { abbr: 'WEB', name: 'World English Bible', lang: 'English', book: '1 John', heading: 'God Is Love', v: {
+      7: "Beloved, let's love one another, for love is of God; and everyone who loves has been born of God, and knows God.",
+      8: "He who doesn't love doesn't know God, for God is love.",
+      9: "By this God's love was revealed in us, that God has sent his one and only Son into the world that we might live through him.",
+      10: "In this is love, not that we loved God, but that he loved us, and sent his Son as the atoning sacrifice for our sins.",
+      11: "Beloved, if God loved us in this way, we also ought to love one another.",
+      12: "No one has seen God at any time. If we love one another, God remains in us, and his love has been perfected in us.",
+      13: "By this we know that we remain in him and he in us, because he has given us of his Spirit.",
+      14: "We have seen and testify that the Father has sent the Son as the Savior of the world.",
+      15: "Whoever confesses that Jesus is the Son of God, God remains in him, and he in God.",
+      16: "We know and have believed the love which God has for us. God is love, and he who remains in love remains in God, and God remains in him." }},
+    RVR1909: { abbr: 'RVR1909', name: 'Reina-Valera 1909', lang: 'Español', book: '1 Juan', heading: 'Dios es amor', v: {
+      7: "Carísimos, amémonos unos á otros; porque el amor es de Dios. Cualquiera que ama, es nacido de Dios, y conoce á Dios.",
+      8: "El que no ama, no conoce á Dios; porque Dios es amor.",
+      9: "En esto se mostró el amor de Dios para con nosotros, en que Dios envió su Hijo unigénito al mundo, para que vivamos por él.",
+      10: "En esto consiste el amor: no que nosotros hayamos amado á Dios, sino que él nos amó á nosotros, y ha enviado á su Hijo en propiciación por nuestros pecados.",
+      11: "Amados, si Dios así nos ha amado, debemos también nosotros amarnos unos á otros.",
+      12: "Ninguno vió jamás á Dios. Si nos amamos unos á otros, Dios está en nosotros, y su amor es perfecto en nosotros.",
+      13: "En esto conocemos que estamos en él, y él en nosotros, en que nos ha dado de su Espíritu.",
+      14: "Y nosotros hemos visto y testificamos que el Padre ha enviado al Hijo para ser Salvador del mundo.",
+      15: "Cualquiera que confesare que Jesús es el Hijo de Dios, Dios está en él, y él en Dios.",
+      16: "Y nosotros hemos conocido y creído el amor que Dios tiene para con nosotros. Dios es amor; y el que vive en amor, vive en Dios, y Dios en él." }},
+    LSG: { abbr: 'LSG', name: 'Louis Segond 1910', lang: 'Français', book: '1 Jean', heading: 'Dieu est amour', v: {
+      7: "Bien-aimés, aimons-nous les uns les autres; car l'amour est de Dieu, et quiconque aime est né de Dieu et connaît Dieu.",
+      8: "Celui qui n'aime pas n'a pas connu Dieu, car Dieu est amour.",
+      9: "L'amour de Dieu a été manifesté envers nous en ce que Dieu a envoyé son Fils unique dans le monde, afin que nous vivions par lui.",
+      10: "Et cet amour consiste, non point en ce que nous avons aimé Dieu, mais en ce qu'il nous a aimés et a envoyé son Fils comme victime expiatoire pour nos péchés.",
+      11: "Bien-aimés, si Dieu nous a ainsi aimés, nous devons aussi nous aimer les uns les autres.",
+      12: "Personne n'a jamais vu Dieu; si nous nous aimons les uns les autres, Dieu demeure en nous, et son amour est parfait en nous.",
+      13: "Nous connaissons que nous demeurons en lui, et qu'il demeure en nous, en ce qu'il nous a donné de son Esprit.",
+      14: "Et nous, nous avons vu et nous attestons que le Père a envoyé le Fils comme Sauveur du monde.",
+      15: "Celui qui confessera que Jésus est le Fils de Dieu, Dieu demeure en lui, et lui en Dieu.",
+      16: "Et nous, nous avons connu l'amour que Dieu a pour nous, et nous y avons cru. Dieu est amour; et celui qui demeure dans l'amour demeure en Dieu, et Dieu demeure en lui." }},
+    LUT1912: { abbr: 'LUT1912', name: 'Luther 1912', lang: 'Deutsch', book: '1. Johannes', heading: 'Gott ist die Liebe', v: {
+      7: "Ihr Lieben, lasset uns untereinander liebhaben; denn die Liebe ist von Gott, und wer liebhat, der ist von Gott geboren und kennt Gott.",
+      8: "Wer nicht liebhat, der kennt Gott nicht; denn Gott ist die Liebe.",
+      9: "Daran ist erschienen die Liebe Gottes gegen uns, daß Gott seinen eingebornen Sohn gesandt hat in die Welt, daß wir durch ihn leben sollen.",
+      10: "Darin steht die Liebe: nicht, daß wir Gott geliebt haben, sondern daß er uns geliebt hat und gesandt seinen Sohn zur Versöhnung für unsre Sünden.",
+      11: "Ihr Lieben, hat uns Gott also geliebt, so sollen wir uns auch untereinander lieben.",
+      12: "Niemand hat Gott jemals gesehen. So wir uns untereinander lieben, so bleibt Gott in uns, und seine Liebe ist völlig in uns.",
+      13: "Daran erkennen wir, daß wir in ihm bleiben und er in uns, daß er uns von seinem Geist gegeben hat.",
+      14: "Und wir haben gesehen und zeugen, daß der Vater den Sohn gesandt hat zum Heiland der Welt.",
+      15: "Welcher nun bekennt, daß Jesus Gottes Sohn ist, in dem bleibt Gott und er in Gott.",
+      16: "Und wir haben erkannt und geglaubt die Liebe, die Gott zu uns hat. Gott ist die Liebe; und wer in der Liebe bleibt, der bleibt in Gott und Gott in ihm." }},
+  };
+  const LANG_CODE = { English: 'en', 'Español': 'es', 'Français': 'fr', Deutsch: 'de' };
+  const VERSES = Object.keys(BIBLE.WEB.v).map(Number);
+  const CHAPTER = 4;
+
+  // Reader state — remembered between visits.
+  const STORE = 'peekReader.v1';
+  const S = Object.assign(
+    { a: 'WEB', b: 'LSG', hl: { 11: '#fde7a8' }, anchor: 7 },
+    JSON.parse(localStorage.getItem(STORE) || '{}')
+  );
+  const save = () => localStorage.setItem(STORE, JSON.stringify(S));
+
+  const $ = id => document.getElementById(id);
+  const scroller = $('v-bible'), reader = $('reader'), toast = $('toast');
+  const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+  const EYE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
+
+  function peekHTML(n) {
+    const B = BIBLE[S.b];
+    return `<span class="peek" data-peek="${n}" lang="${LANG_CODE[B.lang]}">` +
+      `<small><span>${B.abbr} · ${B.lang} · ${CHAPTER}:${n}</span>` +
+      `<button class="peek-change">Change</button><button class="peek-close" aria-label="Close peek">✕</button></small>` +
+      `${esc(B.v[n])}</span>`;
+  }
+
+  function render() {
+    const A = BIBLE[S.a];
+    // Peeks that are open stay open (re-rendered in the current peek language).
+    const open = new Set([...reader.querySelectorAll('.peek')].map(p => +p.dataset.peek));
+    reader.innerHTML =
+      `<h2>${A.book}</h2><div class="chap">${CHAPTER}</div><h5>${A.heading}</h5>` +
+      `<p lang="${LANG_CODE[A.lang]}">` +
+      VERSES.map(n => `<span class="v" data-v="${n}"><sup>${n}</sup>${esc(A.v[n])} </span>` +
+        (open.has(n) ? peekHTML(n) : '')).join('') +
+      `</p><p class="sample">Sample passage: ${A.book} ${CHAPTER}:${VERSES[0]}–${VERSES.at(-1)}</p>`;
+    reader.querySelectorAll('[data-v]').forEach(el => el.style.background = S.hl[el.dataset.v] || '');
+
+    $('verA').textContent = `${A.abbr} ▾`;
+    $('verB').innerHTML = `${EYE}${BIBLE[S.b].abbr} ▾`;
+    $('peekBtn').textContent = `Peek ${BIBLE[S.b].abbr}`;
+    hideToast();
+  }
+
+  /* ---------- Keep your place when the reading translation changes ---------- */
+  const headerBottom = () => document.querySelector('.reader-head').getBoundingClientRect().bottom;
+  function getAnchor() {
+    const top = headerBottom();
+    for (const el of reader.querySelectorAll('[data-v]')) {
+      const r = el.getBoundingClientRect();
+      if (r.bottom > top + 24) return { v: +el.dataset.v, off: Math.max(r.top - top, 8) };
+    }
+    return { v: S.anchor, off: 8 };
+  }
+  function restore(a) {
+    const el = reader.querySelector(`[data-v="${a.v}"]`);
+    if (el) scroller.scrollTop += el.getBoundingClientRect().top - headerBottom() - a.off;
+  }
+  let ticking = false;
+  scroller.addEventListener('scroll', () => {
+    if (ticking) return;
+    ticking = true;
+    requestAnimationFrame(() => { S.anchor = getAnchor().v; save(); ticking = false; });
+  });
+
+  /* ---------- Translation picker (reading language or peek language) ---------- */
+  let pickingSlot = 'a';
+  function openSheet(slot) {
+    pickingSlot = slot;
+    $('sheetTitle').textContent = slot === 'a' ? 'Reading in' : 'Peek language';
+    $('sheetHint').textContent = slot === 'a'
+      ? "You'll stay on the same verse."
+      : 'Verses you peek at will drop down in this language.';
+    $('sheetList').innerHTML = Object.values(BIBLE).map(t => `
+      <button class="opt ${S[slot] === t.abbr ? 'cur' : ''}" data-t="${t.abbr}">
+        <span class="code">${t.abbr}</span>
+        <div><b>${t.lang}</b><span>${t.name}</span></div>
+        <span class="tick">✓</span>
+      </button>`).join('');
+    $('sheetBg').classList.add('show');
+  }
+  $('verA').onclick = () => openSheet('a');
+  $('verB').onclick = () => openSheet('b');
+  $('sheetBg').onclick = e => {
+    const opt = e.target.closest('.opt');
+    $('sheetBg').classList.remove('show');
+    if (!opt) return;
+    const other = pickingSlot === 'a' ? 'b' : 'a';
+    const a = getAnchor();
+    if (S[other] === opt.dataset.t) S[other] = S[pickingSlot]; // same as the other one → swap them
+    S[pickingSlot] = opt.dataset.t;
+    save(); render(); restore(a);
+  };
+
+  /* ---------- Tap a verse → highlight or Peek ---------- */
+  let selected = null;
+  function hideToast() {
+    toast.classList.remove('show');
+    reader.querySelectorAll('.sel').forEach(x => x.classList.remove('sel'));
+    selected = null;
+  }
+  reader.addEventListener('click', e => {
+    const peek = e.target.closest('.peek');
+    if (peek) {
+      if (e.target.closest('.peek-close')) peek.remove();
+      else if (e.target.closest('.peek-change')) openSheet('b');
+      return;
+    }
+    const v = e.target.closest('[data-v]');
+    if (!v || v === selected) return hideToast();
+    hideToast();
+    selected = v; v.classList.add('sel'); toast.classList.add('show');
+  });
+  document.querySelectorAll('.swatch').forEach(s => s.onclick = () => {
+    if (!selected) return;
+    const n = selected.dataset.v;
+    if (s.dataset.c) S.hl[n] = s.dataset.c; else delete S.hl[n];
+    selected.style.background = s.dataset.c;
+    save(); hideToast();
+  });
+  $('peekBtn').onclick = () => {
+    if (!selected) return;
+    const next = selected.nextElementSibling;
+    if (next && next.classList.contains('peek')) next.remove();
+    else selected.insertAdjacentHTML('afterend', peekHTML(selected.dataset.v));
+    hideToast();
+  };
+
+  // Open the reader at a verse (tab bar and Verse of the Day).
+  document.querySelector('.tab[data-v=bible]').addEventListener('click', () =>
+    requestAnimationFrame(() => restore({ v: S.anchor, off: 8 })));
+  document.querySelector('.votd .ref').style.cursor = 'pointer';
+  document.querySelector('.votd .ref').onclick = () => {
+    S.anchor = 11;
+    document.querySelector('.tab[data-v=bible]').click();
+  };
+
+  render();
+</script>
+</body>
+</html>
