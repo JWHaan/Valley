@@ -3,7 +3,9 @@
 //  Valley
 //
 //  Full-chapter reader in the user's primary language, built on the SDK's BibleReaderView.
-//  Tapping a verse opens Valley's own verse action sheet (VerseActionSheet) for every reader.
+//  One-language readers: tapping a verse opens Valley's verse action sheet (VerseActionSheet).
+//  Multilingual readers (with a heart-language Bible): InlinePeekReaderView, where Peek drops
+//  the heart-language verse in under the tapped verse; its "More" tile opens VerseActionSheet.
 //  The reader stays mounted underneath, so its scroll position never moves.
 //
 //  Notes on SDK 5.7.0:
@@ -48,7 +50,30 @@ struct ReaderScreenView: View {
         (selectedRef ?? lastTappedChapter ?? initialRef).chapterOnly
     }
 
+    /// Heart language we can actually show (Malay has no licensed Bible yet, so no Peek for it).
+    private var peekLanguage: AppLang? {
+        guard profile.isMultilingual,
+              let heart = profile.heart,
+              BibleService.hasNativeVersion(for: heart),
+              // e.g. primary Malay (falls back to BSB) + heart English: same text twice, so no Peek.
+              BibleService.versionId(for: heart) != BibleService.versionId(for: profile.primary) else { return nil }
+        return heart
+    }
+
     var body: some View {
+        if let peekLanguage {
+            InlinePeekReaderView(initialRef: initialRef, peekLanguage: peekLanguage)
+                .id("\(profile.primary.rawValue)|\(peekLanguage.rawValue)")
+                .onAppear { library.repaintHighlights() }
+                .safeAreaInset(edge: .bottom) { ListenBar() }
+                .onChange(of: profileStore.profile) { ListenController.shared.stop() }
+                .onChange(of: router.dismissTransientSheets) { ListenController.shared.stop() }
+        } else {
+            standardReader
+        }
+    }
+
+    @ViewBuilder private var standardReader: some View {
         let primary = profile.primary
         // The handler is always set and never branches on the profile: the SDK captures it once,
         // and it asserts `onVerseTap != nil || isSignInEnabled`.
