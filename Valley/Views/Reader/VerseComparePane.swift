@@ -57,7 +57,7 @@ struct VerseComparePane: View {
                     Label(VerseActionStrings.t(.noLicensed, primary, primary.displayName, primaryAbbr ?? "—"),
                           systemImage: "info.circle")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(ValleyTheme.metaText)
                 }
 
                 content
@@ -136,7 +136,7 @@ struct VerseComparePane: View {
                         if let title = row.title {
                             Text(verbatim: title)
                                 .font(.caption)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(ValleyTheme.metaText)
                                 .lineLimit(2)
                         }
                     }
@@ -146,7 +146,7 @@ struct VerseComparePane: View {
                     if let copyright = row.copyright {
                         Text(verbatim: copyright)
                             .font(.caption2)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(ValleyTheme.metaText)
                     }
                 }
                 .padding(14)
@@ -175,7 +175,7 @@ struct VerseComparePane: View {
                 // (Malay reads BSB English and already shows `noLicensed` above).
                 Label(VerseActionStrings.t(.compareOnlyOne, primary, primary.displayName), systemImage: "info.circle")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(ValleyTheme.metaText)
             }
         }
     }
@@ -190,7 +190,7 @@ struct VerseComparePane: View {
                 .accessibilityHidden(true)
             Text(verbatim: "\(verse)")
                 .font(.caption.monospacedDigit())
-                .foregroundStyle(.secondary)
+                .foregroundStyle(ValleyTheme.metaText)
                 .accessibilityLabel(ReaderStrings.t(.verseNumber, primary, verse))
             VStack(alignment: .leading, spacing: 10) {
                 blocks()
@@ -205,7 +205,7 @@ struct VerseComparePane: View {
             ForEach(Array(lines.compactMap { $0 }.enumerated()), id: \.offset) { _, line in
                 Text(verbatim: line)
                     .font(.caption2)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(ValleyTheme.metaText)
             }
         }
         .padding(.top, 4)
@@ -369,7 +369,7 @@ private struct CompareVerseBlock: View {
                 if let caption {
                     Text(verbatim: caption)
                         .font(.caption.weight(.semibold))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(ValleyTheme.metaText)
                 }
                 state
             }
