@@ -29,9 +29,12 @@ enum ValleyTheme {
 }
 
 extension View {
-    /// White card, radius 16, shadow 0.06 / r8 / y2.
+    /// White card, radius 16, shadow 0.06 / r8 / y2. In dark mode, where the shadow vanishes,
+    /// a 1 pt white-8% edge keeps the card off the canvas (clear in light mode).
     func valleyCard() -> some View {
         self.background(ValleyTheme.card, in: RoundedRectangle(cornerRadius: ValleyTheme.cardRadius, style: .continuous))
             .shadow(color: .black.opacity(0.06), radius: 8, y: 2)
+            .overlay(RoundedRectangle(cornerRadius: ValleyTheme.cardRadius, style: .continuous)
+                .strokeBorder(ValleyTheme.cardStroke, lineWidth: 1))
     }
 }
