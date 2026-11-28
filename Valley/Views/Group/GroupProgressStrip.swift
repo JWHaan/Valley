@@ -1,11 +1,13 @@
 import SwiftUI
 
-// Moved unchanged from PlanDayView.swift (PLAN 2.8). W0 owns the move; Today (W1-4) reuses it.
+// Moved from PlanDayView.swift (PLAN 2.8). Today (W1-4), Community and the plan day reuse it.
 // Expects LanguageProfileStore and GroupStore in the environment.
 
 // MARK: - Progress strip
 
-/// Avatars for every member with live checkmarks, plus a quiet caption when someone checks in.
+/// Today's readers, presence only: the members who have read this day, never who hasn't
+/// (DESIGN_RATIONALE). It renders nothing until someone reads. A new reader's avatar arrives on
+/// the celebrate spring, and a quiet caption names the latest check-in.
 struct GroupProgressStrip: View {
     @Environment(LanguageProfileStore.self) private var languages
     @Environment(GroupStore.self) private var group
@@ -13,35 +15,19 @@ struct GroupProgressStrip: View {
 
     private var lang: AppLang { languages.profile.primary }
 
+    private var readers: [GroupMember] {
+        group.members.filter { group.isComplete(memberId: $0.id, day: day) }
+    }
+
     var body: some View {
+        let readers = self.readers
         VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 14) {
-                ForEach(group.members) { member in
-                    let done = group.isComplete(memberId: member.id, day: day)
-                    VStack(spacing: 4) {
-                        ZStack(alignment: .bottomTrailing) {
-                            Circle()
-                                .fill(done ? Color.accentColor.opacity(0.18) : Color.secondary.opacity(0.12))
-                                .frame(width: 44, height: 44)
-                                .overlay {
-                                    Text(member.initials)
-                                        .font(.subheadline.weight(.semibold))
-                                        .foregroundStyle(done ? Color.accentColor : .secondary)
-                                }
-                            if done {
-                                Image(systemName: "checkmark.circle.fill")
-                                    .symbolRenderingMode(.palette)
-                                    .foregroundStyle(.white, .green)
-                                    .font(.system(size: 16))
-                                    .transition(.scale.combined(with: .opacity))
-                            }
-                        }
-                        Text(member.id == languages.currentMemberId ? PlanStrings.t(.you, lang) : member.name)
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
+            if !readers.isEmpty {
+                HStack(spacing: 14) {
+                    ForEach(readers) { member in
+                        avatar(member)
+                            .transition(.opacity.combined(with: .scale(scale: 0.6)))
                     }
-                    .animation(.spring(duration: 0.4, bounce: 0.4), value: done)
                 }
             }
 
@@ -49,12 +35,39 @@ struct GroupProgressStrip: View {
                let member = group.member(checkIn.memberId) {
                 Text(caption(member: member, checkIn: checkIn))
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
-                    .transition(.move(edge: .top).combined(with: .opacity))
+                    .foregroundStyle(ValleyTheme.metaText)
+                    .transition(.opacity)
                     .id(checkIn.memberId)
             }
         }
-        .animation(.spring(duration: 0.35), value: group.latestCheckIn)
+        .valleyAnimation(ValleyMotion.celebrate, value: readers.map(\.id))
+        .valleyAnimation(value: group.latestCheckIn)
+    }
+
+    private func avatar(_ member: GroupMember) -> some View {
+        let name = member.id == languages.currentMemberId ? PlanStrings.t(.you, lang) : member.name
+        return VStack(spacing: 4) {
+            ZStack(alignment: .bottomTrailing) {
+                Circle()
+                    .fill(ValleyTheme.accentSoft)
+                    .frame(width: 44, height: 44)
+                    .overlay {
+                        Text(member.initials)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(ValleyTheme.accentText)
+                    }
+                Image(systemName: "checkmark.circle.fill")
+                    .symbolRenderingMode(.palette)
+                    .foregroundStyle(.white, .green)
+                    .font(.system(size: 16))
+            }
+            Text(name)
+                .font(.caption2)
+                .foregroundStyle(ValleyTheme.metaText)
+                .lineLimit(1)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(PlanStrings.t(.finishedDay, lang, name, day))
     }
 
     private func caption(member: GroupMember, checkIn: MemberProgress) -> String {

@@ -206,9 +206,10 @@ private struct DayDot: View {
     var body: some View {
         ZStack {
             Circle()
-                .fill(isDone ? Color.accentColor : Color.secondary.opacity(0.12))
+                .fill(isDone ? ValleyTheme.ink : Color.secondary.opacity(0.12))
             if isDone {
-                Image(systemName: "checkmark").font(.footnote.weight(.bold)).foregroundStyle(.white)
+                // Not .white: the ink fill is white in dark mode.
+                Image(systemName: "checkmark").font(.footnote.weight(.bold)).foregroundStyle(Color(.systemBackground))
             } else {
                 Text("\(number)").font(.footnote.weight(.semibold))
             }
@@ -230,9 +231,9 @@ private struct DayRow: View {
     var body: some View {
         HStack(spacing: 14) {
             ZStack {
-                Circle().fill(isDone ? Color.accentColor : Color.secondary.opacity(0.12))
+                Circle().fill(isDone ? ValleyTheme.ink : Color.secondary.opacity(0.12))
                 if isDone {
-                    Image(systemName: "checkmark").font(.caption.weight(.bold)).foregroundStyle(.white)
+                    Image(systemName: "checkmark").font(.caption.weight(.bold)).foregroundStyle(Color(.systemBackground))
                 } else {
                     Text("\(day.day)").font(.subheadline.weight(.semibold))
                 }

@@ -109,7 +109,7 @@ enum ReaderStrings {
         case .completeStep: [.en: "Complete", .zhHans: "完成", .ms: "Selesai", .ta: "முடிந்தது"]
         case .finishDay: [.en: "Finish Day", .zhHans: "完成今天", .ms: "Selesaikan Hari", .ta: "இன்றைய வாசிப்பை முடி"]
         case .dayComplete: [.en: "Day %d complete", .zhHans: "第 %d 天已完成", .ms: "Hari %d selesai", .ta: "நாள் %d முடிந்தது"]
-        case .dayCompleteBody: [.en: "Your group can see you've checked in.", .zhHans: "你的小组会看到你已打卡。", .ms: "Kumpulanmu dapat melihat kamu sudah selesai.", .ta: "நீங்கள் முடித்ததை உங்கள் குழு காணும்."]
+        case .dayCompleteBody: [.en: "Your group can see you've checked in.", .zhHans: "你的小组会看到你已打卡。", .ms: "Kumpulan anda dapat melihat anda sudah selesai.", .ta: "நீங்கள் முடித்ததை உங்கள் குழு காணும்."]
         case .backToPlan: [.en: "Back to Plan", .zhHans: "返回计划", .ms: "Kembali ke Rancangan", .ta: "திட்டத்திற்குத் திரும்பு"]
         case .reflect: [.en: "Reflect", .zhHans: "反思", .ms: "Renung", .ta: "சிந்தியுங்கள்"]
         case .discuss: [.en: "Discuss", .zhHans: "讨论", .ms: "Bincang", .ta: "கலந்துரையாடுங்கள்"]

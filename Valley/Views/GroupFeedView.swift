@@ -6,12 +6,17 @@ import SwiftUI
 // W1-7: `prefilledRef` carries a verse from the verse sheet's Reflect action (CommunityView binds
 // it). While it is set, the composer shows a removable "Reflecting on …" chip, focuses the text
 // field, and tags the post with that verse; it is cleared once the post is stored.
+// `header` scrolls with the feed as one page (Home > Community puts its group header there).
+// With `scrollsToLatestOnAppear` off, the page opens at the top and only your own new post
+// scrolls into view; someone else's realtime post never pulls you away from what you're reading.
 
-struct GroupFeedView: View {
+struct GroupFeedView<Header: View>: View {
     @Environment(LanguageProfileStore.self) private var languages
     @Environment(GroupStore.self) private var group
 
     @Binding private var prefilledRef: PassageRef?
+    private let header: Header
+    private let scrollsToLatestOnAppear: Bool
 
     @State private var draft = ""
     @State private var tagsVerse = true
@@ -21,8 +26,11 @@ struct GroupFeedView: View {
     private var lang: AppLang { languages.profile.primary }
     private var me: UUID { languages.currentMemberId }
 
-    init(prefilledRef: Binding<PassageRef?> = .constant(nil)) {
+    init(prefilledRef: Binding<PassageRef?> = .constant(nil), scrollsToLatestOnAppear: Bool = true,
+         @ViewBuilder header: () -> Header) {
         _prefilledRef = prefilledRef
+        self.scrollsToLatestOnAppear = scrollsToLatestOnAppear
+        self.header = header()
     }
 
     var body: some View {
@@ -32,17 +40,19 @@ struct GroupFeedView: View {
         ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(spacing: 10) {
+                    header
                     GroupStatusBanner(lang: lang)
                     if comments.isEmpty {
                         if !group.hasLoaded && group.lastError == nil {
                             FeedLoadingView(lang: lang)
-                                .padding(.top, 60)
+                                .padding(.top, emptyStateTop)
                         } else {
-                            ContentUnavailableView(
-                                PlanStrings.t(.noComments, lang),
-                                systemImage: "bubble.left.and.bubble.right"
-                            )
-                            .padding(.top, 60)
+                            ContentUnavailableView {
+                                Label(PlanStrings.t(.noComments, lang), systemImage: "bubble.left.and.bubble.right")
+                            } description: {
+                                Text(PlanStrings.t(.noCommentsHint, lang))
+                            }
+                            .padding(.top, emptyStateTop)
                         }
                     }
                     ForEach(comments) { comment in
@@ -55,22 +65,22 @@ struct GroupFeedView: View {
                             onRetry: { Task { await group.retryComment(comment.id) } }
                         )
                         .id(comment.id)
-                        .transition(.asymmetric(insertion: .move(edge: .bottom).combined(with: .opacity),
-                                                removal: .opacity))
+                        .transition(.valleyRise)
                     }
                 }
-                .padding(.horizontal, 16)
+                .padding(.horizontal, ValleyTheme.margin)
                 .padding(.vertical, 12)
-                .animation(.spring(duration: 0.35), value: comments)
-                .animation(.spring(duration: 0.35), value: group.lastError)
+                .valleyAnimation(value: comments)
+                .valleyAnimation(value: group.lastError)
             }
             .scrollDismissesKeyboard(.interactively)
             .onChange(of: comments.last?.id) { _, lastId in
-                guard let lastId else { return }
-                withAnimation(.spring(duration: 0.35)) { proxy.scrollTo(lastId, anchor: .bottom) }
+                guard let lastId, scrollsToLatestOnAppear || comments.last?.authorId == me else { return }
+                withValleyAnimation { proxy.scrollTo(lastId, anchor: .bottom) }
             }
             .onAppear {
-                if let lastId = comments.last?.id { proxy.scrollTo(lastId, anchor: .bottom) }
+                guard scrollsToLatestOnAppear, let lastId = comments.last?.id else { return }
+                proxy.scrollTo(lastId, anchor: .bottom)
             }
         }
         .safeAreaInset(edge: .bottom) {
@@ -92,25 +102,31 @@ struct GroupFeedView: View {
         }
     }
 
+    /// Below a page header the empty state sits closer; on its own it is centred lower down.
+    private var emptyStateTop: CGFloat { Header.self == EmptyView.self ? 60 : ValleyTheme.Space.l }
+
     private func composer(day: PlanDay) -> some View {
         let verseRef = "\(day.passage.bookId) \(day.passage.chapter):\(day.passage.verseStart ?? 1)"
         let verseLabel = PassageRef(bookId: day.passage.bookId, chapter: day.passage.chapter,
                                     verseStart: day.passage.verseStart, verseEnd: nil).label(in: lang)
         let canSend = !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
 
-        return VStack(alignment: .leading, spacing: 8) {
+        return VStack(alignment: .leading, spacing: 2) {
             if let reflectingOn = prefilledRef {
                 reflectionChip(reflectingOn)
-                    .transition(.opacity.combined(with: .move(edge: .bottom)))
+                    .transition(.valleyRise)
             } else {
                 Button {
-                    withAnimation(.snappy) { tagsVerse.toggle() }
+                    withValleyAnimation(ValleyMotion.quick) { tagsVerse.toggle() }
                 } label: {
                     Label(verseLabel, systemImage: tagsVerse ? "checkmark.circle.fill" : "plus.circle")
                         .font(.caption.weight(.medium))
-                        .foregroundStyle(tagsVerse ? Color.accentColor : .secondary)
+                        .foregroundStyle(tagsVerse ? ValleyTheme.accentText : ValleyTheme.metaText)
+                        .contentTransition(.symbolEffect(.replace))
+                        .frame(minHeight: 44, alignment: .leading)
+                        .contentShape(.rect)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.valleyPress)
                 .accessibilityLabel(PlanStrings.t(.tagVerse, lang))
             }
 
@@ -144,22 +160,28 @@ struct GroupFeedView: View {
                         // Clear the Reflect verse only after a successful post, and only if the
                         // reader hasn't since picked a different verse.
                         if posted, let reflectingOn, prefilledRef == reflectingOn {
-                            withAnimation(.snappy) { prefilledRef = nil }
+                            withValleyAnimation(ValleyMotion.quick) { prefilledRef = nil }
                         }
                     }
                 } label: {
                     Image(systemName: "arrow.up.circle.fill")
                         .font(.system(size: 32))
                         .symbolRenderingMode(.hierarchical)
+                        .foregroundStyle(canSend ? ValleyTheme.accent : Color.secondary)
+                        .frame(width: 44, height: 44)
+                        .contentShape(.rect)
                 }
+                .buttonStyle(.valleyPress)
                 .disabled(!canSend)
                 .accessibilityLabel(PlanStrings.t(.send, lang))
             }
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 10)
+        .padding(.horizontal, ValleyTheme.margin)
+        .padding(.top, 2)
+        .padding(.bottom, 10)
         .background(.bar)
-        .animation(.snappy, value: prefilledRef)
+        .valleyAnimation(ValleyMotion.quick, value: prefilledRef)
+        .valleyAnimation(ValleyMotion.quick, value: canSend)
     }
 
     /// "Reflecting on Romans 8:28" with an xmark that drops the verse (back to the day's toggle).
@@ -167,24 +189,31 @@ struct GroupFeedView: View {
         HStack(spacing: 2) {
             Label(CommunityStrings.t(.reflectingOn, lang, ref.label(in: lang)), systemImage: "book.closed")
                 .font(.caption.weight(.medium))
-                .foregroundStyle(Color.accentColor)
+                .foregroundStyle(ValleyTheme.accentText)
                 .padding(.leading, 10)
                 .padding(.vertical, 6)
 
             Button {
-                withAnimation(.snappy) { prefilledRef = nil }
+                withValleyAnimation(ValleyMotion.quick) { prefilledRef = nil }
             } label: {
                 Image(systemName: "xmark.circle.fill")
                     .font(.footnote)
                     .symbolRenderingMode(.hierarchical)
-                    .foregroundStyle(Color.accentColor)
+                    .foregroundStyle(ValleyTheme.accentText)
                     .frame(minWidth: 44, minHeight: 44)
                     .contentShape(.rect)
             }
             .buttonStyle(.plain)
             .accessibilityLabel(CommunityStrings.t(.removeVerse, lang))
         }
-        .background(Color.accentColor.opacity(0.1), in: .capsule)
+        .background(ValleyTheme.accentSoft, in: .capsule)
+    }
+}
+
+extension GroupFeedView where Header == EmptyView {
+    /// Group Talk on its own (plan day, reader): opens at the latest reflection.
+    init(prefilledRef: Binding<PassageRef?> = .constant(nil)) {
+        self.init(prefilledRef: prefilledRef, header: { EmptyView() })
     }
 }
 
@@ -209,7 +238,8 @@ private struct FeedLoadingView: View {
                     ProgressView()
                     Text(ShellStrings.t(wait == .slow ? .stillWorking : .loading, lang))
                         .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(ValleyTheme.metaText)
+                        .contentTransition(.opacity)
                 }
                 .frame(maxWidth: .infinity, minHeight: 44)
                 .accessibilityElement(children: .combine)

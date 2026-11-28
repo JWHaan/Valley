@@ -9,7 +9,7 @@ enum PlanStrings {
     enum Key {
         case planTab, dayOf, markComplete, completed, readFullChapter, groupTalk
         case finishedDay, readIn, translatedFrom, viewOriginal, hideOriginal
-        case placeholder, noComments, you, send, tagVerse, switchPersona
+        case placeholder, noComments, noCommentsHint, you, send, tagVerse, switchPersona
         case alsoRead, choosePlan, daysCount, adaptedFrom, viewOnYouVersion
         case cantReachGroup, retry, notSent, writtenIn
         case translatingFrom, translateFailed, showTranslation, sharedWithYou, sharedPlan
@@ -47,8 +47,10 @@ enum PlanStrings {
         case .placeholder:
             [.en: "Share a reflection…", .zhHans: "分享你的感想…", .ms: "Kongsi renungan…", .ta: "உங்கள் சிந்தனையைப் பகிருங்கள்…"]
         case .noComments:
-            [.en: "No reflections yet. Be the first.", .zhHans: "还没有人分享，来做第一个吧。",
-             .ms: "Belum ada renungan. Jadilah yang pertama.", .ta: "இன்னும் சிந்தனைகள் இல்லை. முதலாவதாகப் பகிருங்கள்."]
+            [.en: "No reflections yet", .zhHans: "还没有感想", .ms: "Belum ada renungan", .ta: "இன்னும் சிந்தனைகள் இல்லை"]
+        case .noCommentsHint:
+            [.en: "Share yours below for your group to see.", .zhHans: "在下方分享，小组成员都能看到。",
+             .ms: "Kongsi di bawah untuk dilihat oleh kumpulan anda.", .ta: "உங்கள் குழுவினர் காண கீழே பகிருங்கள்."]
         case .you:
             [.en: "You", .zhHans: "你", .ms: "Anda", .ta: "நீங்கள்"]
         case .send:
@@ -75,7 +77,7 @@ enum PlanStrings {
             [.en: "Can't reach your group", .zhHans: "无法连接到小组", .ms: "Tidak dapat menghubungi kumpulan anda",
              .ta: "உங்கள் குழுவை அடைய முடியவில்லை"]
         case .retry:
-            [.en: "Retry", .zhHans: "重试", .ms: "Cuba lagi", .ta: "மீண்டும் முயல்க"]
+            [.en: "Try again", .zhHans: "重试", .ms: "Cuba lagi", .ta: "மீண்டும் முயல்க"]
         case .notSent:
             [.en: "Not sent · Tap to retry", .zhHans: "未发送 · 点按重试", .ms: "Tidak dihantar · Ketik untuk cuba lagi",
              .ta: "அனுப்பப்படவில்லை · மீண்டும் முயல தட்டவும்"]
