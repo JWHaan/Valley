@@ -5,6 +5,8 @@ import YouVersionPlatform
 struct ValleyApp: App {
 
     @State private var languageStore = LanguageProfileStore()
+    /// Shared live state for the group's canonical plan (Plan tab + Group Talk).
+    @State private var groupStore = GroupStore()
 
     init() {
         // Secrets live in AppKey.swift, which is gitignored — see README.md.
@@ -20,6 +22,7 @@ struct ValleyApp: App {
         WindowGroup {
             RootTabView()
                 .environment(languageStore)
+                .environment(groupStore)
                 // App chrome follows the reader's primary language (falls back to English
                 // for any string without a translation in Localizable.xcstrings).
                 .environment(\.locale, languageStore.profile.primary.locale)

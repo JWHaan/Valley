@@ -103,3 +103,32 @@ xcodebuild -project Valley.xcodeproj -scheme Valley \
 xcrun simctl install booted DerivedData/Build/Products/Debug-iphonesimulator/Valley.app
 xcrun simctl launch booted com.valley.app
 ```
+
+## BridgeWord: Plans + Group (Kynaston, Lanes B + D)
+
+The **Plan** tab runs a 7-day canonical plan ("I Have a New Name", en / 简体中文 / ms / தமிழ்)
+with live group check-ins and auto-translated reflections.
+
+It works **offline out of the box** (in-memory `LocalDemoBackend`, no translation). To go live:
+
+1. **Supabase project** → SQL Editor → run `supabase/migrations/20261128000000_bridgeword.sql`
+   (tables, open demo RLS, Realtime, seed group "Tan Family Cell Group" + Sarah / Wei / Ah Ma).
+2. **Edge Function** (needs the Supabase CLI):
+   ```bash
+   supabase functions deploy translate
+   supabase secrets set OPENAI_API_KEY=sk-...
+   ```
+3. **Swift package**: already added to the project by Evan (`supabase-swift`, product Supabase).
+4. **Config**: put the project URL + anon key in `Valley/AppKey.swift` (`supabaseURL`, `supabaseAnonKey`;
+   template in `AppKey.sample.swift`, gitignored).
+
+Console prints `using LocalDemoBackend` while those are still placeholders.
+
+**Demo persona switcher:** Evan's `DemoPersonaSheet` (shake the phone, or triple-tap the version
+row in Settings). Seed UUIDs in the SQL match `DemoPersona.swift`.
+
+| File | Owner | Notes |
+|---|---|---|
+| `Models/CanonicalPlan.swift`, `Data/SeedPlanData.swift` | Kynaston | plan + Supabase row models, fixed seed UUIDs |
+| `Services/SupabaseService.swift`, `GroupStore.swift`, `TranslationService.swift` | Kynaston | backend protocol, live + offline, realtime |
+| `Views/PlanDayView.swift`, `GroupFeedView.swift`, `CommentRowView.swift`, `PlanStrings.swift` | Kynaston | UI strings follow the *profile* language |
