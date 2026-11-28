@@ -395,8 +395,9 @@ private struct ReaderControlBar: View {
                 Label(centerTitle(done: done), systemImage: done ? "checkmark.circle.fill" : "checkmark.circle")
                     .font(.headline)
                     .frame(maxWidth: .infinity, minHeight: 44)
-                    .foregroundStyle(done ? Color.green : .white)
-                    .background(done ? Color.green.opacity(0.15) : Color.accentColor, in: .capsule)
+                    // The app tint is ink (white in dark mode), so a white label vanished on it there.
+                    .foregroundStyle(done ? Color.green : Color(.systemBackground))
+                    .background(done ? Color.green.opacity(0.15) : ValleyTheme.ink, in: .capsule)
             }
             .disabled(done && model.isLast)
             .contentTransition(.symbolEffect(.replace))
