@@ -1,0 +1,15 @@
+{
+  "originHash" : "5da8c1495ed092e1c52eac202b14063f3717e133ca3ac5209f05883426764d3c",
+  "pins" : [
+    {
+      "identity" : "platform-sdk-swift",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/youversion/platform-sdk-swift.git",
+      "state" : {
+        "revision" : "df14d4def6b90c2e4d6535202dc43cb2b258d956",
+        "version" : "5.7.0"
+      }
+    }
+  ],
+  "version" : 3
+}

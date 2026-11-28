@@ -1,0 +1,25 @@
+# Secrets — never commit the real app key
+Valley/AppKey.swift
+
+# Xcode
+build/
+DerivedData/
+*.xcodeproj/xcuserdata/
+*.xcworkspace/xcuserdata/
+*.xcodeproj/project.xcworkspace/xcuserdata/
+*.moved-aside
+*.hmap
+*.ipa
+*.dSYM.zip
+*.dSYM
+
+# Swift Package Manager (Package.resolved IS committed for reproducible builds)
+.build/
+.swiftpm/
+
+# macOS
+.DS_Store
+
+# Miscellaneous
+*.swp
+*~.nib
