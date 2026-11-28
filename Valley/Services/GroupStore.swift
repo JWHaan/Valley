@@ -31,7 +31,9 @@ import Observation
     @ObservationIgnored private var resubscribeTask: Task<Void, Never>?
     @ObservationIgnored private var currentMemberId: UUID?
     @ObservationIgnored private var isStarted = false
-    @ObservationIgnored private var hasLoaded = false
+    /// True once the first fetch has succeeded. Observed, so the feed can tell "still loading"
+    /// apart from "no reflections yet".
+    private(set) var hasLoaded = false
     @ObservationIgnored private var refreshTask: Task<Void, Never>?
     /// Realtime events that arrive while a fetch is in flight; replayed over the snapshot.
     @ObservationIgnored private var eventsDuringRefresh: [GroupEvent]?
@@ -47,8 +49,16 @@ import Observation
     /// What Retry has to redo. `lastError` stays until all of it is clear.
     @ObservationIgnored private var lastRefreshFailed = false
     @ObservationIgnored private var failedCheckIns: [String: MemberProgress] = [:]
-    /// Comments sent without some translations, being filled in later.
-    @ObservationIgnored private var translationRepairs: [UUID: Task<Void, Never>] = [:]
+    /// Comments sent without some translations, being filled in later (the first attempt right
+    /// after posting, then the backed-off repair schedule). Observed, because
+    /// `isAwaitingTranslation` reads it and the "Translation on its way" caption must go away
+    /// when a repair gives up.
+    private var translationRepairs: [UUID: Task<Void, Never>] = [:]
+
+    /// Insert-first: a reflection is stored (and so reaches every phone) before it is translated,
+    /// and its translations are patched in afterwards. The send-and-wait fallback is flipping this
+    /// to `false`: translate first (bounded by `VerseTiming.deadline`), then insert.
+    static let sendsBeforeTranslating = true
 
     init(groupId: UUID = SeedIDs.group,
          plan: CanonicalPlan? = nil,
@@ -103,6 +113,17 @@ import Observation
 
     func isFailed(_ comment: GroupComment) -> Bool {
         failedCommentIds.contains(comment.id)
+    }
+
+    /// True while a reflection is still waiting for some group language's translation: the
+    /// author's phone is still repairing it, or (on a receiver's phone, which runs no repairs; see
+    /// `resumeTranslationRepairs`) it is less than 240 s old, about the repair schedule's length.
+    /// Never on the local demo backend: it translates nothing, so no translation is on its way.
+    func isAwaitingTranslation(_ c: GroupComment) -> Bool {
+        let missing = groupLanguages.filter { $0 != c.lang && c.translations[$0.rawValue] == nil }
+        return backend.isLive && isGroupMultilingual && !missing.isEmpty &&
+            (translationRepairs[c.id] != nil ||
+             (c.authorId != currentMemberId && Date().timeIntervalSince(c.createdAt) < 240))
     }
 
     // MARK: Lifecycle
@@ -179,13 +200,28 @@ import Observation
     private func performRefresh() async {
         eventsDuringRefresh = []
         defer { eventsDuringRefresh = nil }
-        do {
-            let backend = self.backend
-            let groupId = self.groupId
-            let fetchedMembers = try await backend.fetchMembers(groupId: groupId)
-            async let fetchedProgress = backend.fetchProgress(memberIds: fetchedMembers.map(\.id))
-            async let fetchedComments = backend.fetchComments(groupId: groupId)
-            let (serverProgress, serverComments) = try await (fetchedProgress, fetchedComments)
+        let backend = self.backend
+        let groupId = self.groupId
+        // Bounded like every other network wait: a stalled fetch reports a timeout at
+        // `VerseTiming.deadline`, so the banner gets its Retry instead of waiting on URLSession.
+        let outcome: Result<GroupSnapshot, any Error> = await withDeadline(VerseTiming.deadline) { [backend] in
+            do {
+                let fetchedMembers = try await backend.fetchMembers(groupId: groupId)
+                async let fetchedProgress = backend.fetchProgress(memberIds: fetchedMembers.map(\.id))
+                async let fetchedComments = backend.fetchComments(groupId: groupId)
+                let (serverProgress, serverComments) = try await (fetchedProgress, fetchedComments)
+                return Result<GroupSnapshot, any Error>.success(
+                    GroupSnapshot(members: fetchedMembers, progress: serverProgress, comments: serverComments))
+            } catch {
+                return Result<GroupSnapshot, any Error>.failure(error)
+            }
+        } ?? .failure(URLError(.timedOut))
+
+        switch outcome {
+        case .success(let snapshot):
+            let fetchedMembers = snapshot.members
+            let serverProgress = snapshot.progress
+            let serverComments = snapshot.comments
 
             let previousProgress = progress
             members = fetchedMembers
@@ -233,11 +269,18 @@ import Observation
             clearErrorIfSettled()
             for id in landed { repairTranslationsIfNeeded(of: id) }
             resumeTranslationRepairs()
-        } catch {
+        case .failure(let error):
             lastRefreshFailed = true
             lastError = GroupBackendError.message(for: error)
             print("[BridgeWord] refresh failed: \(error)")
         }
+    }
+
+    /// One fetch's results, carried out of the `withDeadline` closure.
+    private struct GroupSnapshot: Sendable {
+        let members: [GroupMember]
+        let progress: [MemberProgress]
+        let comments: [GroupComment]
     }
 
     // MARK: Realtime
@@ -334,19 +377,22 @@ import Observation
         return true
     }
 
-    /// Optimistic insert → translate for everyone else's languages → persist with translations.
+    /// Optimistic post. With `sendsBeforeTranslating` the comment is inserted as written and
+    /// translated for everyone else's languages afterwards, so posting never waits on translation.
     /// On failure the comment stays in the feed, marked as not sent, so nothing typed is lost.
-    func postComment(text: String, verseRef: String?, authorId: UUID, lang: AppLang, day: Int) async {
+    /// Returns true once the backend has the comment (its translations may still be on the way).
+    @discardableResult
+    func postComment(text: String, verseRef: String?, authorId: UUID, lang: AppLang, day: Int) async -> Bool {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return }
+        guard !trimmed.isEmpty else { return false }
 
         let comment = GroupComment(groupId: groupId, planId: plan.id, day: day, verseRef: verseRef,
                                    authorId: authorId, lang: lang, text: trimmed)
         comments.append(comment)
-        await send(comment)
+        return await send(comment)
     }
 
-    /// Re-sends a comment that failed, translating it first if that failed too.
+    /// Re-sends a comment that failed, translating it afterwards (or first, in send-and-wait mode).
     func retryComment(_ id: UUID) async {
         guard failedCommentIds.contains(id),
               let comment = comments.first(where: { $0.id == id }) else { return }
@@ -354,7 +400,42 @@ import Observation
         await send(comment)
     }
 
-    private func send(_ original: GroupComment) async {
+    @discardableResult
+    private func send(_ original: GroupComment) async -> Bool {
+        if Self.sendsBeforeTranslating {
+            return await insertThenTranslate(original)
+        }
+        return await translateThenInsert(original)
+    }
+
+    /// Insert-first (`sendsBeforeTranslating == true`).
+    private func insertThenTranslate(_ comment: GroupComment) async -> Bool {
+        let id = comment.id
+        pendingCommentIds.insert(id)
+        echoedCommentIds.remove(id)
+        defer {
+            pendingCommentIds.remove(id)
+            echoedCommentIds.remove(id)
+        }
+
+        // 1. Store it as composed (usually no translations yet), so every phone sees it now.
+        guard await insert(comment) else { return false }
+
+        // 2. It is confirmed. Clear the pending and echoed marks *before* patching:
+        //    patchTranslations skips pending ids, so without this nothing would be translated.
+        //    (The defer above removes them again; a second remove is harmless.)
+        pendingCommentIds.remove(id)
+        echoedCommentIds.remove(id)
+        clearErrorIfSettled()
+
+        // 3. Translate in the background; a miss falls back to the repair schedule.
+        translateAfterPosting(id)
+        return true
+    }
+
+    /// Send-and-wait (`sendsBeforeTranslating == false`): translate first, bounded by
+    /// VerseTiming.deadline, then insert. A miss posts it as written and repairs it later.
+    private func translateThenInsert(_ original: GroupComment) async -> Bool {
         var comment = original
         pendingCommentIds.insert(comment.id)
         echoedCommentIds.remove(comment.id)
@@ -363,34 +444,87 @@ import Observation
             echoedCommentIds.remove(comment.id)
         }
 
-        // Translate into whichever group languages it still lacks. If the translator is down,
-        // post it as written now and fill the translations in afterwards.
         var needsRepair = false
         let missing = missingTranslations(for: comment)
         if !missing.isEmpty {
-            if let result = await TranslationService.translate(
-                comment.text, from: comment.lang, to: missing, backend: backend
-            ) {
-                comment.translations.merge(result) { current, _ in current }
-                replace(comment)
-                needsRepair = !result.isEmpty && !missingTranslations(for: comment).isEmpty
+            if let result = await boundedTranslate(comment.text, from: comment.lang, to: missing) {
+                if result.isEmpty {
+                    needsRepair = !emptyResultIsFinal(for: comment.text)
+                } else {
+                    comment.translations.merge(result) { current, _ in current }
+                    replace(comment)
+                    needsRepair = !missingTranslations(for: comment).isEmpty
+                }
             } else {
                 needsRepair = true
             }
         }
 
+        guard await insert(comment) else { return false }
+        clearErrorIfSettled()
+        if needsRepair { repairTranslations(of: comment.id) }
+        return true
+    }
+
+    /// One insert attempt. False (with the comment marked failed and the banner set) unless the
+    /// backend took it, or the server already echoed it back and only the response was lost.
+    private func insert(_ comment: GroupComment) async -> Bool {
         do {
             try await backend.insertComment(comment)
         } catch {
-            // If the server already showed it back to us, only the response was lost.
             if !echoedCommentIds.contains(comment.id) {
                 failedCommentIds.insert(comment.id)
                 lastError = GroupBackendError.message(for: error)
-                return
+                return false
             }
         }
-        clearErrorIfSettled()
-        if needsRepair { repairTranslations(of: comment.id) }
+        return true
+    }
+
+    /// The first translation attempt right after an insert-first post. It is tracked in
+    /// `translationRepairs` (so the author's phone shows the comment as awaiting translation and
+    /// no second repair starts); if it does not finish the job, the backed-off schedule takes over.
+    private func translateAfterPosting(_ id: UUID) {
+        guard translationRepairs[id] == nil else { return }
+        translationRepairs[id] = Task { [weak self] in
+            guard let store = self else { return }
+            let done = await store.patchTranslations(of: id)
+            store.translationRepairs[id] = nil
+            guard !Task.isCancelled else { return }
+            if !done { store.repairTranslations(of: id) }
+        }
+    }
+
+    /// The only place GroupStore calls TranslationService.translate, always bounded by
+    /// VerseTiming.deadline. Nil means a thrown error, the deadline or cancellation (retry).
+    /// `[:]` is returned as is; see `emptyResultIsFinal` for when that ends the job.
+    private func boundedTranslate(_ text: String, from source: AppLang,
+                                  to targets: Set<AppLang>) async -> [String: String]? {
+        let backend = self.backend
+        let result = await withDeadline(VerseTiming.deadline) {
+            await TranslationService.translate(text, from: source, to: targets, backend: backend)
+        }
+        guard let result else {
+            #if DEBUG
+            print("[Valley] translate: failed, timed out or cancelled")
+            #endif
+            return nil
+        }
+        guard !result.isEmpty else {
+            #if DEBUG
+            print("[Valley] translate: empty result (empty input / no target / local backend)")
+            #endif
+            return [:]
+        }
+        return result
+    }
+
+    /// Whether an empty (non-error) translate result means nothing more will come. True for the
+    /// local demo backend, which always answers `[:]`, and for blank text, which
+    /// TranslationService never sends. Only a live server answering `[:]` for real text is
+    /// worth retrying.
+    private func emptyResultIsFinal(for text: String) -> Bool {
+        !backend.isLive || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     private func missingTranslations(for comment: GroupComment) -> Set<AppLang> {
@@ -429,21 +563,30 @@ import Observation
         }
     }
 
-    /// One repair attempt. True when there's nothing left to do (or nothing it can do).
+    /// One translation attempt. True when there's nothing left to do (or nothing it can do).
+    /// Saving the translations is an UPDATE of the stored row. SupabaseService already subscribes
+    /// the comments channel to UPDATE as well as INSERT and DELETE, so the patched comment
+    /// replaces itself on every phone (see `apply(comment:)`); nothing else needs to be sent.
     private func patchTranslations(of id: UUID) async -> Bool {
         guard let comment = comments.first(where: { $0.id == id }),
               !failedCommentIds.contains(id), !pendingCommentIds.contains(id) else { return true }
         let missing = missingTranslations(for: comment)
         guard !missing.isEmpty else { return true }
-        guard let result = await TranslationService.translate(
-            comment.text, from: comment.lang, to: missing, backend: backend
-        ) else { return false }
-        guard !result.isEmpty, var latest = comments.first(where: { $0.id == id }) else { return true }
+        // Nil covers a thrown error, the deadline and cancellation: not done.
+        guard let result = await boundedTranslate(comment.text, from: comment.lang, to: missing) else {
+            return false
+        }
+        // An empty map is done unless a live server returned nothing for real text.
+        guard !result.isEmpty else { return emptyResultIsFinal(for: comment.text) }
+        // Deleted while we were translating: nothing left to patch.
+        guard var latest = comments.first(where: { $0.id == id }) else { return true }
         latest.translations.merge(result) { current, _ in current }
         do {
             try await backend.updateCommentTranslations(id: id, translations: latest.translations)
         } catch {
-            print("[BridgeWord] saving translations for \(id) failed: \(error)")
+            #if DEBUG
+            print("[Valley] saving translations for \(id) failed: \(error)")
+            #endif
             return false
         }
         if var current = comments.first(where: { $0.id == id }) {
@@ -486,9 +629,13 @@ import Observation
     }
 
     private func apply(comment: GroupComment) {
-        // Our own optimistic insert echoes back via realtime — keep one copy.
-        if comments.contains(where: { $0.id == comment.id }) {
-            replace(comment)
+        // Our own optimistic insert echoes back via realtime — keep one copy. Translations only
+        // ever grow, so keep any we already have: a late INSERT echo (stored before the patch)
+        // must not wipe the translations a realtime UPDATE or our own patch already brought in.
+        if let existing = comments.first(where: { $0.id == comment.id }) {
+            var merged = comment
+            merged.translations.merge(existing.translations) { incoming, _ in incoming }
+            replace(merged)
         } else {
             comments.append(comment)
         }

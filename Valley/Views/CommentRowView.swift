@@ -3,6 +3,8 @@ import SwiftUI
 // OWNER: Kynaston (Lane D).
 // One reflection bubble. Shows the reader's-language translation when there is one,
 // with a quiet "Translated from X · View original" footer that toggles the original inline.
+// W1-7: the verse chip opens ReflectionVerseSheet (licensed text in the reader's own Bible), and a
+// reflection still waiting for the reader's translation says so ("Translation on its way").
 
 struct CommentRowView: View {
     let comment: GroupComment
@@ -12,7 +14,16 @@ struct CommentRowView: View {
     var isFailed: Bool = false
     var onRetry: (() -> Void)? = nil
 
+    @Environment(GroupStore.self) private var group
+    @Environment(AppRouter.self) private var router
+
     @State private var showsOriginal = false
+    @State private var showVerse = false
+
+    /// The tagged verse, when the stored string is one the parser understands.
+    private var verseRef: PassageRef? {
+        comment.verseRef.flatMap { PassageRef(verseRefString: $0) }
+    }
 
     var body: some View {
         // Your own words are always shown as you wrote them, never machine-translated back to you.
@@ -33,12 +44,24 @@ struct CommentRowView: View {
                 }
 
                 if let verse = comment.localizedVerseRef(readerLang) {
-                    Label(verse, systemImage: "book.closed")
-                        .font(.caption.weight(.medium))
-                        .foregroundStyle(Color.accentColor)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 3)
-                        .background(Color.accentColor.opacity(0.1), in: .capsule)
+                    if verseRef != nil {
+                        Button {
+                            showVerse = true
+                        } label: {
+                            HStack(spacing: 4) {
+                                verseChip(verse)
+                                Image(systemName: "chevron.right")
+                                    .font(.caption2.weight(.semibold))
+                                    .foregroundStyle(Color.accentColor)
+                                    .accessibilityHidden(true)
+                            }
+                            .contentShape(.rect)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(CommunityStrings.t(.openVerse, readerLang, verse))
+                    } else {
+                        verseChip(verse)
+                    }
                 }
 
                 Text(display.text)
@@ -73,6 +96,15 @@ struct CommentRowView: View {
                     Text(PlanStrings.t(.writtenIn, readerLang, comment.lang.displayName))
                         .font(.caption)
                         .foregroundStyle(.secondary)
+
+                    if group.isAwaitingTranslation(comment) {
+                        // Re-checked periodically: on a receiver the wait is time-based (240 s).
+                        TimelineView(.periodic(from: .now, by: 15)) { _ in
+                            if group.isAwaitingTranslation(comment) {
+                                translationPendingCaption
+                            }
+                        }
+                    }
                 }
 
                 if isFailed {
@@ -92,6 +124,34 @@ struct CommentRowView: View {
         .background(isMine ? Color.accentColor.opacity(0.07) : Color.secondary.opacity(0.06),
                     in: .rect(cornerRadius: 16))
         .opacity(isFailed ? 0.75 : 1)
+        .sheet(isPresented: $showVerse) {
+            if let verseRef {
+                ReflectionVerseSheet(ref: verseRef, authorLang: comment.lang, authorName: author?.name ?? "")
+            }
+        }
+        .onChange(of: router.dismissTransientSheets) { _, _ in
+            showVerse = false
+        }
+    }
+
+    private func verseChip(_ verse: String) -> some View {
+        Label(verse, systemImage: "book.closed")
+            .font(.caption.weight(.medium))
+            .foregroundStyle(Color.accentColor)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 3)
+            .background(Color.accentColor.opacity(0.1), in: .capsule)
+    }
+
+    private var translationPendingCaption: some View {
+        HStack(spacing: 6) {
+            ProgressView()
+                .controlSize(.mini)
+            Text(CommunityStrings.t(.translationPending, readerLang))
+        }
+        .font(.caption)
+        .foregroundStyle(.secondary)
+        .accessibilityElement(children: .combine)
     }
 
     private var avatar: some View {
@@ -114,4 +174,6 @@ struct CommentRowView: View {
                        readerLang: .en, isMine: true)
     }
     .padding()
+    .environment(GroupStore())
+    .environment(AppRouter())
 }

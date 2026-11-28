@@ -1,9 +1,17 @@
 import SwiftUI
 
-/// The ONLY place in the app where languages can be changed.
+/// App settings, pushed from You (gear). Languages are edited in `LanguageProfileForm`, which this
+/// screen and You > Profile both open; there is one form, so there is one place to change them.
 struct SettingsView: View {
     @Environment(LanguageProfileStore.self) private var languageStore
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Binding var showDemoSwitcher: Bool
+
+    init(showDemoSwitcher: Binding<Bool>) {
+        self._showDemoSwitcher = showDemoSwitcher
+    }
+
+    private var lang: AppLang { languageStore.profile.primary }
 
     private var appVersion: String {
         let info = Bundle.main.infoDictionary
@@ -12,63 +20,49 @@ struct SettingsView: View {
         return "\(version) (\(build))"
     }
 
-    var body: some View {
+    /// "English" or "English · 简体中文"; the second name only for a multilingual profile.
+    private var languageSummary: String {
         let profile = languageStore.profile
+        guard let heart = profile.effectiveHeart else { return profile.primary.displayName }
+        return profile.primary.displayName + " · " + heart.displayName
+    }
 
-        NavigationStack {
-            List {
-                Section {
-                    Picker(selection: Binding(
-                        get: { languageStore.profile.primary },
-                        set: { languageStore.setPrimary($0) }
-                    )) {
-                        ForEach(AppLang.allCases) { lang in
-                            Text(lang.displayName).tag(lang)
-                        }
+    var body: some View {
+        List {
+            Section {
+                NavigationLink {
+                    LanguageProfileForm()
+                } label: {
+                    LabeledContent {
+                        Text(languageSummary)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
                     } label: {
-                        Label("Reading language", systemImage: "book")
+                        Label(YouStrings.t(.languagesRow, lang), systemImage: "character.bubble")
                     }
-
-                    Picker(selection: Binding(
-                        get: { languageStore.profile.effectiveHeart },
-                        set: { languageStore.setHeart($0) }
-                    )) {
-                        Text("Just one language").tag(AppLang?.none)
-                        ForEach(AppLang.allCases.filter { $0 != profile.primary }) { lang in
-                            Text(lang.displayName).tag(AppLang?.some(lang))
-                        }
-                    } label: {
-                        Label("Language I pray in", systemImage: "heart")
-                    }
-                } header: {
-                    Text("Languages")
-                } footer: {
-                    if let heart = profile.effectiveHeart {
-                        Text("Tap any verse to peek at it in \(heart.displayName). Your place in the reader stays put.")
-                    } else {
-                        Text("Add a second language to peek at verses in the language you pray in.")
-                    }
-                }
-
-                Section {
-                    LabeledContent("Version", value: appVersion)
-                        .contentShape(Rectangle())
-                        // Hidden demo persona switcher: triple-tap the version row (or shake the phone anywhere).
-                        .onTapGesture(count: 3) {
-                            UIImpactFeedbackGenerator(style: .rigid).impactOccurred()
-                            showDemoSwitcher = true
-                        }
-                } footer: {
-                    Text("Scripture provided by YouVersion.")
                 }
             }
-            .navigationTitle("Settings")
-            .animation(.snappy, value: profile)
+
+            Section {
+                LabeledContent(YouStrings.t(.version, lang), value: appVersion)
+                    .contentShape(Rectangle())
+                    // Hidden demo persona switcher: triple-tap the version row (or shake the phone anywhere).
+                    .onTapGesture(count: 3) {
+                        UIImpactFeedbackGenerator(style: .rigid).impactOccurred()
+                        showDemoSwitcher = true
+                    }
+            } footer: {
+                Text(YouStrings.t(.scriptureBy, lang))
+            }
         }
+        .navigationTitle(YouStrings.t(.settings, lang))
+        .animation(reduceMotion ? nil : .snappy, value: languageStore.profile)
     }
 }
 
 #Preview {
-    SettingsView(showDemoSwitcher: .constant(false))
-        .environment(LanguageProfileStore(defaults: UserDefaults(suiteName: "preview")!))
+    NavigationStack {
+        SettingsView(showDemoSwitcher: .constant(false))
+    }
+    .environment(LanguageProfileStore(defaults: UserDefaults(suiteName: "preview")!))
 }
