@@ -39,6 +39,13 @@ struct DemoPersonaSheet: View {
                     NavigationLink("Bible card (smoke test)") { CardView() }
                     NavigationLink("Verse of the Day") { VotdContainerView() }
                     NavigationLink("YouVersion sign-in") { ProfileView() }
+                    #if DEBUG
+                    NavigationLink {
+                        ProbeView()
+                    } label: {
+                        Label(ProbeView.linkTitle, systemImage: "stopwatch")
+                    }
+                    #endif
                 }
             }
             .navigationTitle("Demo")

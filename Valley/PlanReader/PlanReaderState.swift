@@ -61,7 +61,9 @@ import Observation
 
 // MARK: - Bilingual settings
 
-/// How the secondary language is shown. Shared across the reader and remembered.
+/// How the secondary language is shown in the plan reader. Remembered per member, so a
+/// persona switch never inherits another reader's mode. Until `use(memberId:)` runs the
+/// settings are `.off` and nothing is written.
 @MainActor
 @Observable final class BilingualSettings {
     enum Mode: String, CaseIterable, Identifiable {
@@ -74,24 +76,50 @@ import Observation
     }
 
     var mode: Mode {
-        didSet { defaults.set(mode.rawValue, forKey: Key.mode) }
+        didSet {
+            guard let suffix = keySuffix, !isReloading else { return }
+            defaults.set(mode.rawValue, forKey: Key.mode(suffix))
+        }
     }
 
     /// nil = use the reader's heart language (or the first other language).
     var secondaryOverride: AppLang? {
-        didSet { defaults.set(secondaryOverride?.rawValue, forKey: Key.secondary) }
+        didSet {
+            guard let suffix = keySuffix, !isReloading else { return }
+            if let secondaryOverride {
+                defaults.set(secondaryOverride.rawValue, forKey: Key.secondary(suffix))
+            } else {
+                defaults.removeObject(forKey: Key.secondary(suffix))
+            }
+        }
     }
 
     private let defaults: UserDefaults
+    /// The member these settings belong to (uuidString). nil until `use(memberId:)`.
+    private var keySuffix: String?
+    /// True while `use(memberId:)` loads values, so the observers do not write them back.
+    private var isReloading = false
+
     private enum Key {
-        static let mode = "planReader.bilingual.mode"
-        static let secondary = "planReader.bilingual.secondary"
+        static func mode(_ suffix: String) -> String { "planReader.bilingual.mode.\(suffix)" }
+        static func secondary(_ suffix: String) -> String { "planReader.bilingual.secondary.\(suffix)" }
     }
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        mode = Mode(rawValue: defaults.string(forKey: Key.mode) ?? "") ?? .off
-        secondaryOverride = defaults.string(forKey: Key.secondary).flatMap(AppLang.init(rawValue:))
+        mode = .off
+        secondaryOverride = nil
+    }
+
+    /// Switches to `memberId`'s saved settings. A member with nothing saved starts at `.off`.
+    /// The old shared (unkeyed) values are deliberately not migrated.
+    func use(memberId: UUID) {
+        let suffix = memberId.uuidString
+        isReloading = true
+        defer { isReloading = false }
+        keySuffix = suffix
+        mode = Mode(rawValue: defaults.string(forKey: Key.mode(suffix)) ?? "") ?? .off
+        secondaryOverride = defaults.string(forKey: Key.secondary(suffix)).flatMap(AppLang.init(rawValue:))
     }
 
     func secondary(for profile: LanguageProfile) -> AppLang {
@@ -101,12 +129,15 @@ import Observation
     }
 
     /// The secondary language when bilingual display is on, else nil.
+    /// Always nil for a one-language reader, whatever is saved.
     func active(for profile: LanguageProfile) -> AppLang? {
-        mode == .off ? nil : secondary(for: profile)
+        guard profile.isMultilingual, mode != .off else { return nil }
+        return secondary(for: profile)
     }
 }
 
 // MARK: - Reader UI strings (profile language, like PlanStrings)
+// ms/ta: UNREVIEWED machine-drafted, needs a native reader
 
 enum ReaderStrings {
     enum Key {
@@ -114,6 +145,7 @@ enum ReaderStrings {
         case devotional, scripture, talkItOver, previous, next, completeStep, finishDay
         case dayComplete, dayCompleteBody, backToPlan, reflect, discuss, pray, openGroupTalk
         case bilingual, off, inline, parallel, showIn, readFullChapter, viewOriginal, planComplete
+        case verseNumber
     }
 
     static func t(_ key: Key, _ lang: AppLang, _ args: CVarArg...) -> String {
@@ -154,6 +186,7 @@ enum ReaderStrings {
         case .readFullChapter: [.en: "Read full chapter", .zhHans: "阅读整章", .ms: "Baca seluruh pasal", .ta: "முழு அதிகாரத்தையும் வாசி"]
         case .viewOriginal: [.en: "View original plan on YouVersion", .zhHans: "在 YouVersion 查看原计划", .ms: "Lihat rancangan asal di YouVersion", .ta: "YouVersion-இல் மூலத் திட்டத்தைக் காண்க"]
         case .planComplete: [.en: "Plan complete", .zhHans: "计划已完成", .ms: "Rancangan selesai", .ta: "திட்டம் முடிந்தது"]
+        case .verseNumber: [.en: "Verse %d", .zhHans: "第 %d 节", .ms: "Ayat %d", .ta: "வசனம் %d"]
         }
     }
 }

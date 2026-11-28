@@ -38,9 +38,12 @@ struct DailyReaderView: View {
             StepIndicator(model: model, lang: lang) { index in move(to: index) }
         }
         .overlay(alignment: .topTrailing) {
-            BilingualPill(settings: bilingual, profile: languages.profile, uiLang: lang)
-                .padding(.trailing, 16)
-                .padding(.top, 58)
+            // One-language readers see no language controls at all.
+            if languages.profile.isMultilingual {
+                BilingualPill(settings: bilingual, profile: languages.profile, uiLang: lang)
+                    .padding(.trailing, 16)
+                    .padding(.top, 58)
+            }
         }
         .overlay {
             if showDayComplete {
@@ -56,6 +59,10 @@ struct DailyReaderView: View {
         .sensoryFeedback(.success, trigger: showDayComplete) { _, new in new }
         .onAppear {
             if isGroupPlan { group.currentDay = model.day.day }
+        }
+        // Bilingual mode is remembered per member; a persona switch reloads it.
+        .task(id: languages.currentMemberId) {
+            bilingual.use(memberId: languages.currentMemberId)
         }
     }
 
@@ -151,6 +158,7 @@ private struct ScriptureStepView: View {
     let mode: BilingualSettings.Mode
 
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @ScaledMetric(relativeTo: .body) private var scriptureSize: CGFloat = 18
 
     /// Skip the second card if that language falls back to the same English text (Malay today).
     private var secondaryVersion: AppLang? {
@@ -198,7 +206,7 @@ private struct ScriptureStepView: View {
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.secondary)
             }
-            BibleCardView(reference: bibleRef, fontSize: 18)
+            BibleCardView(reference: bibleRef, fontSize: scriptureSize)
                 .id(bibleRef) // BibleCardView keeps its reference in @State.
         }
     }
