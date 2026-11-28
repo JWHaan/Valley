@@ -122,7 +122,7 @@ struct LibraryListsView: View {
             Text(text)
         }
         .font(.footnote)
-        .foregroundStyle(.secondary)
+        .foregroundStyle(ValleyTheme.metaText)
         .accessibilityElement(children: .combine)
     }
 }
@@ -197,7 +197,7 @@ extension LibraryListsView {
                 }
                 Text(referenceLine)
                     .font(.footnote.weight(.semibold))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(ValleyTheme.metaText)
                     .task(id: "\(versionId)|\(attempt)") { await loadAbbreviation() }
             }
         }
@@ -220,7 +220,7 @@ extension LibraryListsView {
                 HStack(spacing: 12) {
                     Text(ShellStrings.failure(chromeLang))
                         .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(ValleyTheme.metaText)
                     RetryButton(lang: chromeLang, action: retry)
                 }
             }
@@ -273,19 +273,19 @@ extension LibraryListsView {
                     if let caption = captions[id] {
                         Text(verbatim: caption)
                             .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(ValleyTheme.metaText)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
                 if hasPending {
                     Text(ShellStrings.t(isSlow ? .stillWorking : .loading, lang))
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(ValleyTheme.metaText)
                 } else if !failed.isEmpty {
                     HStack(spacing: 12) {
                         Text(ShellStrings.failure(lang))
                             .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(ValleyTheme.metaText)
                         RetryButton(lang: lang) { attempt += 1 }
                     }
                 }
@@ -397,7 +397,7 @@ extension LibraryListsView {
                         .accessibilityLabel(LibraryStrings.t(.retrySync, lang))
                     }
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(ValleyTheme.metaText)
                     .frame(minHeight: 44)
                 }
             }
@@ -427,7 +427,7 @@ extension LibraryListsView {
                     .accessibilityHidden(true)
                 Text(text)
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(ValleyTheme.metaText)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
             }

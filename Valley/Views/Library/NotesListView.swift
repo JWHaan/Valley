@@ -86,7 +86,7 @@ struct NotesListView: View {
                 LibraryListsView.VerseBlock(ref: ref, versionId: note.versionId, showsText: false, chromeLang: lang)
                 Text(note.updatedAt, format: .relative(presentation: .numeric))
                     .font(.caption)
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(ValleyTheme.metaText)
             }
         }
     }

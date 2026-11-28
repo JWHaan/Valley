@@ -116,7 +116,7 @@ struct DiscoverSearchView: View {
                 }
             }
             .font(.footnote)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(ValleyTheme.metaText)
         }
     }
 
@@ -133,13 +133,13 @@ struct DiscoverSearchView: View {
             HStack(spacing: 12) {
                 Text(ShellStrings.failure(lang))
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(ValleyTheme.metaText)
                 RetryButton(lang: lang) { attempt += 1 }
             }
         case .empty:
             Text(LibraryStrings.t(.searchNoResults, lang, searchedQuery))
                 .font(.subheadline)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(ValleyTheme.metaText)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.vertical, 8)
@@ -159,7 +159,7 @@ struct DiscoverSearchView: View {
             Text(text)
         }
         .font(.subheadline)
-        .foregroundStyle(.secondary)
+        .foregroundStyle(ValleyTheme.metaText)
         .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
         .accessibilityElement(children: .combine)
     }

@@ -93,7 +93,7 @@ struct PrayersListView: View {
                         Text(ref.label(in: lang))
                     }
                     .font(.footnote.weight(.semibold))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(ValleyTheme.metaText)
                 }
 
                 HStack(spacing: 12) {
@@ -105,7 +105,7 @@ struct PrayersListView: View {
                     }
                     Text(prayer.createdAt, format: .relative(presentation: .numeric))
                         .font(.caption)
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(ValleyTheme.metaText)
                 }
             }
             // Room for the answered toggle laid over the top-trailing corner.
@@ -125,7 +125,7 @@ struct PrayersListView: View {
             Text(LibraryStrings.t(isShared ? .sharedTag : .privateTag, lang))
         }
         .font(.caption.weight(.medium))
-        .foregroundStyle(.secondary)
+        .foregroundStyle(ValleyTheme.metaText)
         .padding(.horizontal, 8)
         .padding(.vertical, 3)
         .background(ValleyTheme.chipFill, in: Capsule())

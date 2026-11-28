@@ -212,7 +212,7 @@ private struct LanguageBiblesSection: View {
                     if language.englishName != language.displayName {
                         Text(language.englishName)
                             .font(.footnote)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(ValleyTheme.metaText)
                     }
                 }
                 .accessibilityElement(children: .combine)
@@ -244,7 +244,7 @@ private struct LanguageBiblesSection: View {
                 Text(ShellStrings.t(isSlow ? .stillWorking : .loading, uiLang))
             }
             .font(.subheadline)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(ValleyTheme.metaText)
             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
             .accessibilityElement(children: .combine)
 
@@ -252,7 +252,7 @@ private struct LanguageBiblesSection: View {
             VStack(alignment: .leading, spacing: 8) {
                 Text(ShellStrings.failure(uiLang))
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(ValleyTheme.metaText)
                     .fixedSize(horizontal: false, vertical: true)
                 RetryButton(lang: uiLang) {
                     attempt += 1
@@ -300,7 +300,7 @@ private struct LanguageBiblesSection: View {
             if isReadingLanguage, let abbreviation = bibles.readingAbbreviation {
                 Text(VerseActionStrings.t(.noLicensed, uiLang, language.displayName, abbreviation))
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(ValleyTheme.metaText)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -313,7 +313,7 @@ private struct LanguageBiblesSection: View {
             Image(systemName: "book")
         }
         .font(.subheadline)
-        .foregroundStyle(.secondary)
+        .foregroundStyle(ValleyTheme.metaText)
     }
 
     private var noneLine: some View {
@@ -339,7 +339,7 @@ private struct VersionRow: View {
                 if let abbreviation = version.abbreviation, abbreviation != version.name {
                     Text(abbreviation)
                         .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(ValleyTheme.metaText)
                 }
             }
             Spacer(minLength: 8)
@@ -383,7 +383,7 @@ private struct OtherLanguageRow: View {
                         if language.englishName != language.displayName {
                             Text(language.englishName)
                                 .font(.footnote)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(ValleyTheme.metaText)
                         }
                     }
                     Spacer(minLength: 8)
