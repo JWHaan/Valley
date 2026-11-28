@@ -73,10 +73,14 @@ Valley/                App source — folder-synced, drop files in and they buil
     LanguageProfile.swift  AppLang, LanguageProfile, LanguageProfileStore (shared contract, Evan)
     DemoPersona.swift      Seeded persona + group UUIDs (match these in Supabase seed SQL)
   Views/
-    RootTabView.swift      Plan / Read / Settings tabs, onboarding cover, demo sheet
+    RootTabView.swift      Tab shell (target: Home / Bible / Plans / Discover / You), onboarding cover, demo sheet
     OnboardingView.swift   "Which languages do you live in?"
-    SettingsView.swift     The only place languages can be changed
+    SettingsView.swift     App settings and the version row (triple-tap opens the demo sheet)
     DemoPersonaSheet.swift Hidden persona switcher + shake detection
+    Reader/                Verse action sheet, other-language pane, study aid, Compare, side by side
+    Home/, Discover/, Plans/, You/  Tab screens (You > Profile > Languages is where languages change)
+    Group/, Library/       Community, group prayers; highlights, saves, notes, prayers, Listen, streak
+    Debug/ProbeView.swift  On-device probes (DEBUG only), see scripts/experiments/README.md
   Services/, Data/       (Jiawei / Kynaston) BibleService, SupabaseService, seed plan data
   NavigateView.swift   Examples: driving the reader programmatically
   Votd*.swift          Verse of the Day views
@@ -166,7 +170,33 @@ Progress and comments are per plan: on a live Supabase project, run
 
 Tap the plan title on the Plan tab. `PlanDetailView` (hero, progress, Start/Read Today, day list) →
 `DailyReaderView` (Devotional → each Scripture passage → Talk It Over, floating Prev / Complete / Next bar).
-The pill at the top right turns on bilingual reading: inline translation or side by side, in any second language.
+The pill at the top right turns on bilingual reading (inline translation or side by side, in the reader's other
+language). It appears only for readers with two languages in their profile, and the mode is remembered per member.
 Finishing a day checks you in for the group. Schema: `ReadingPlanModels.swift` (all text is `LocalizedText`
 keyed by BCP-47 tag; scripture is references only, with verse text fetched live via the SDK). Rich Days 1–3
 content lives in `meet-jesus-days-1-3.json`; other days are adapted from `PlanCatalog`.
+
+## Evidence and limits
+
+Written for judges and teammates. Sarah, Wei and Ah Ma are illustrative personas, not research participants.
+
+- [docs/PITCH.md](docs/PITCH.md): the 3-minute two-phone demo script, six slides, the backup plan and the rubric map
+- [docs/DESIGN_RATIONALE.md](docs/DESIGN_RATIONALE.md): same shell, four seams; licensed first; the labelled study aid; what we cut and why
+- [docs/EXPERIMENT.md](docs/EXPERIMENT.md): the question, hypotheses H1–H7 with thresholds set in advance, method, and what to validate next
+- [docs/EVIDENCE.md](docs/EVIDENCE.md): probe results with N, device, network and date; what is simulated; limits; the venue feedback log
+
+Every number in these docs is a placeholder until task T1 fills it from the probe output
+(`Documents/probes-*.json` on the phone, `scripts/experiments/out/*.csv` on the laptop). Anything
+still unfilled at pitch time reads "not measured". How to run the probes: `scripts/experiments/README.md`.
+
+In short, what is simulated or limited:
+- the personas and their group are seeded
+- the database rules, including the personal-library tables, are an open demo policy
+- translation runs on a laptop-hosted model reached over a tunnel through the `translate` Edge Function
+- reflections that quote Scripture are machine-translated like any other reflection
+- there is no licensed Malay Bible (BSB fallback, with a notice)
+- the Malay and Tamil strings are unreviewed
+- Listen uses the device voice, not a recorded Bible
+
+Never put keys, the Supabase project URL or the tunnel host in these docs. Write the tunnel as
+`https://<tunnel>.trycloudflare.com`.
