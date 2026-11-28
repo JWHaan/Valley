@@ -151,6 +151,8 @@ struct GroupFeedView<Header: View>: View {
                     let reflectingOn = prefilledRef
                     let taggedRef = reflectingOn?.usfmLabel ?? (tagsVerse ? verseRef : nil)
                     draft = ""
+                    // Drop the keyboard so the new post and the tab bar are visible again.
+                    isComposing = false
                     sendTrigger += 1
                     Task {
                         // A failed post stays in the feed as "Not sent · Tap to retry", so the text isn't lost.
