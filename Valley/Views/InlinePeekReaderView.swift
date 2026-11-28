@@ -48,6 +48,8 @@ struct InlinePeekReaderView: View {
     @State private var copiedTrigger = 0
     /// Peek verse text by "lang.book.chapter.verse", loaded once.
     @State private var peekTexts: [String: String] = [:]
+    /// First line of each peek Bible's copyright, by version id (required credit for the text).
+    @State private var copyrights: [Int: String] = [:]
 
     init(initialRef: PassageRef, peekLanguage: AppLang) {
         _bookId = State(initialValue: initialRef.bookId)
@@ -272,6 +274,13 @@ struct InlinePeekReaderView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .task(id: key) { await loadPeekText(n) }
             }
+            if let copyright = copyrights[peekVersionId] {
+                Text(copyright)
+                    .font(.caption2)
+                    .foregroundStyle(.tertiary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, 2)
+            }
         }
         .padding(.leading, 14)
         .padding(.trailing, 4)
@@ -289,6 +298,7 @@ struct InlinePeekReaderView: View {
     }
 
     private func loadPeekText(_ n: Int) async {
+        await loadCopyright(peekVersionId)
         let key = peekKey(n)
         let ref = PassageRef(bookId: bookId, chapter: chapter, verse: n)
         // Plain text of one verse in the chosen version (Evan's VerseText, shared cache).
@@ -300,6 +310,21 @@ struct InlinePeekReaderView: View {
         } else {
             peekTexts[key] = InlinePeekStrings.t(.verseUnavailable, primary)
         }
+    }
+
+    /// "CSBS · © …": the version's copyright notice line, loaded once per version.
+    private func loadCopyright(_ versionId: Int) async {
+        guard copyrights[versionId] == nil,
+              let version = try? await BibleVersionRepository.shared.version(withId: versionId),
+              let lines = version.copyright?
+                .split(whereSeparator: \.isNewline)
+                .map({ $0.trimmingCharacters(in: .whitespaces) })
+                .filter({ !$0.isEmpty }),
+              // Prefer the line that carries the notice ("©" / "Copyright"), else the first line.
+              let line = lines.first(where: { $0.contains("©") || $0.localizedCaseInsensitiveContains("copyright") })
+                ?? lines.first else { return }
+        let abbr = version.localizedAbbreviation ?? version.abbreviation
+        copyrights[versionId] = [abbr, line].compactMap { $0 }.joined(separator: " · ")
     }
 
     private var currentPeekVersion: PeekVersion? {
@@ -314,6 +339,9 @@ struct InlinePeekReaderView: View {
     @ToolbarContentBuilder
     private var toolbar: some ToolbarContent {
         ToolbarItemGroup(placement: .topBarTrailing) {
+            // Read the chapter aloud (Evan's Listen), for the chapter shown here.
+            ListenButton(chapter: PassageRef(bookId: bookId, chapter: chapter, verse: 1).chapterOnly, lang: primary)
+
             Button {
                 go(to: chapter - 1)
             } label: {
