@@ -12,6 +12,7 @@ enum PlanStrings {
         case placeholder, noComments, you, send, tagVerse, switchPersona
         case alsoRead, choosePlan, daysCount, adaptedFrom, viewOnYouVersion
         case cantReachGroup, retry, notSent, writtenIn
+        case translatingFrom, translateFailed, showTranslation, sharedWithYou, sharedPlan
     }
 
     static func t(_ key: Key, _ lang: AppLang, _ args: CVarArg...) -> String {
@@ -80,6 +81,17 @@ enum PlanStrings {
              .ta: "அனுப்பப்படவில்லை · மீண்டும் முயல தட்டவும்"]
         case .writtenIn:
             [.en: "Written in %@", .zhHans: "以%@撰写", .ms: "Ditulis dalam %@", .ta: "%@ மொழியில் எழுதப்பட்டது"]
+        case .translatingFrom:
+            [.en: "Translating from %@…", .zhHans: "正在从%@翻译…", .ms: "Menterjemah daripada %@…", .ta: "%@ இலிருந்து மொழிபெயர்க்கிறது…"]
+        case .translateFailed:
+            [.en: "Couldn't translate right now. Showing the original.", .zhHans: "暂时无法翻译，正在显示原文。",
+             .ms: "Tidak dapat menterjemah sekarang. Memaparkan teks asal.", .ta: "இப்போது மொழிபெயர்க்க முடியவில்லை. மூலம் காட்டப்படுகிறது."]
+        case .showTranslation:
+            [.en: "Show translation", .zhHans: "显示译文", .ms: "Tunjuk terjemahan", .ta: "மொழிபெயர்ப்பைக் காட்டு"]
+        case .sharedWithYou:
+            [.en: "Shared with you", .zhHans: "与你分享", .ms: "Dikongsi dengan anda", .ta: "உங்களுடன் பகிரப்பட்டது"]
+        case .sharedPlan:
+            [.en: "%@ shared a plan", .zhHans: "%@ 分享了一个计划", .ms: "%@ berkongsi satu rancangan", .ta: "%@ ஒரு திட்டத்தைப் பகிர்ந்தார்"]
         }
     }
 }

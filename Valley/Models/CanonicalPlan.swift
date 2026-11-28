@@ -191,6 +191,7 @@ enum BookNames {
         "2CO": [.en: "2 Corinthians", .zhHans: "哥林多后书", .ms: "2 Korintus", .ta: "2 கொரிந்தியர்"],
         "ISA": [.en: "Isaiah", .zhHans: "以赛亚书", .ms: "Yesaya", .ta: "ஏசாயா"],
         "JHN": [.en: "John", .zhHans: "约翰福音", .ms: "Yohanes", .ta: "யோவான்"],
+        "1JN": [.en: "1 John", .zhHans: "约翰一书", .ms: "1 Yohanes", .ta: "1 யோவான்"],
         "1PE": [.en: "1 Peter", .zhHans: "彼得前书", .ms: "1 Petrus", .ta: "1 பேதுரு"],
         "EPH": [.en: "Ephesians", .zhHans: "以弗所书", .ms: "Efesus", .ta: "எபேசியர்"],
         "REV": [.en: "Revelation", .zhHans: "启示录", .ms: "Wahyu", .ta: "வெளிப்படுத்தின விசேஷம்"],

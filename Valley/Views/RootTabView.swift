@@ -52,4 +52,5 @@ extension PassageRef {
     RootTabView()
         .environment(LanguageProfileStore(defaults: UserDefaults(suiteName: "preview")!))
         .environment(GroupStore())
+        .environment(ContentTranslator())
 }
