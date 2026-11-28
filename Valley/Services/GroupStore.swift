@@ -470,7 +470,13 @@ import Observation
     /// backend took it, or the server already echoed it back and only the response was lost.
     private func insert(_ comment: GroupComment) async -> Bool {
         do {
-            try await backend.insertComment(comment)
+            do {
+                try await backend.insertComment(comment)
+            } catch let error as URLError where error.code == .networkConnectionLost {
+                // iOS hands back a pooled connection that died while the app sat idle (-1005).
+                // Try once more on a fresh one; the insert is an upsert on id, so it can't duplicate.
+                try await backend.insertComment(comment)
+            }
         } catch {
             if !echoedCommentIds.contains(comment.id) {
                 failedCommentIds.insert(comment.id)
