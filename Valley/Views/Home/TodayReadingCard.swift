@@ -31,6 +31,11 @@ struct TodayReadingCard: View {
         }
         .padding(ValleyTheme.margin)
         .frame(maxWidth: .infinity, alignment: .leading)
+        // Static warm wash for the one hero card; drawn above the card fill, never animated.
+        .background {
+            ValleyGlow()
+                .clipShape(RoundedRectangle(cornerRadius: ValleyTheme.cardRadius, style: .continuous))
+        }
         .valleyCard()
     }
 
@@ -45,7 +50,7 @@ struct TodayReadingCard: View {
                 if !GroupRhythm.hasStarted() {
                     Text(HomeStrings.t(.startsOn, lang, startDateText))
                         .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(ValleyTheme.metaText)
                 }
                 Text(day.variant(for: lang).title)
                     .font(.title2.bold())
@@ -58,7 +63,7 @@ struct TodayReadingCard: View {
                         .contentTransition(.opacity)
                 }
                 .font(.subheadline)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(ValleyTheme.metaText)
             }
             .accessibilityElement(children: .combine)
 
@@ -80,28 +85,34 @@ struct TodayReadingCard: View {
 
     // MARK: Presence
 
+    /// Presence, never absence (DESIGN_RATIONALE): only people who have read today appear.
     private func presenceRow(day: Int) -> some View {
-        let doneCount = group.members.filter { group.isComplete(memberId: $0.id, day: day) }.count
+        let readers = group.members.filter { group.isComplete(memberId: $0.id, day: day) }
         return HStack(spacing: 10) {
-            HStack(spacing: -6) {
-                ForEach(Array(group.members.prefix(5))) { member in
-                    avatar(member, done: group.isComplete(memberId: member.id, day: day))
+            if !readers.isEmpty {
+                HStack(spacing: -6) {
+                    ForEach(Array(readers.prefix(5))) { member in
+                        avatar(member)
+                            .transition(.opacity.combined(with: .scale(scale: 0.6)))
+                    }
                 }
+                .accessibilityHidden(true)
             }
-            .accessibilityHidden(true)
 
-            Text(HomeStrings.t(.presence, lang, doneCount, group.members.count))
+            Text(readers.isEmpty
+                 ? HomeStrings.t(.presenceNone, lang)
+                 : HomeStrings.t(.presence, lang, readers.count))
                 .font(.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(ValleyTheme.metaText)
                 .contentTransition(.numericText())
                 .fixedSize(horizontal: false, vertical: true)
         }
-        .animation(.snappy, value: doneCount)
+        .valleyAnimation(value: readers.count)
     }
 
-    private func avatar(_ member: GroupMember, done: Bool) -> some View {
+    private func avatar(_ member: GroupMember) -> some View {
         Circle()
-            .fill(done ? ValleyTheme.accent.opacity(0.14) : Color.secondary.opacity(0.12))
+            .fill(ValleyTheme.accentSoft)
             .frame(width: avatarSize, height: avatarSize)
             .overlay {
                 Text(member.initials)
@@ -109,7 +120,7 @@ struct TodayReadingCard: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.5)
                     .padding(2)
-                    .foregroundStyle(done ? ValleyTheme.accentText : .secondary)
+                    .foregroundStyle(ValleyTheme.accentText)
             }
             .overlay(Circle().stroke(ValleyTheme.card, lineWidth: 2))
     }

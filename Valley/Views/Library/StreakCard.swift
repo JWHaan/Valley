@@ -14,7 +14,10 @@ struct StreakCard: View {
 
     private var lang: AppLang { languages.profile.primary }
 
-    private var daysText: String { LibraryStrings.t(.streakDays, lang, summary.currentStreak) }
+    private var daysText: String {
+        let days = summary.currentStreak
+        return LibraryStrings.t(days == 1 ? .streakDay : .streakDays, lang, days)
+    }
     private var bestText: String { LibraryStrings.t(.streakBest, lang, summary.bestStreak) }
 
     var body: some View {
@@ -25,23 +28,25 @@ struct StreakCard: View {
                 Text(LibraryStrings.t(.streakTitle, lang))
             }
             .font(.subheadline.weight(.semibold))
-            .foregroundStyle(.secondary)
+            .foregroundStyle(ValleyTheme.metaText)
 
             Text(styledDays)
                 .foregroundStyle(.primary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
+                .contentTransition(.numericText(value: Double(summary.currentStreak)))
+                .valleyAnimation(value: summary.currentStreak)
 
             if summary.currentStreak == 0 {
                 Text(LibraryStrings.t(.streakZero, lang))
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(ValleyTheme.metaText)
                     .fixedSize(horizontal: false, vertical: true)
             }
 
             Text(bestText)
                 .font(.footnote.weight(.medium))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(ValleyTheme.metaText)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(16)
@@ -50,12 +55,13 @@ struct StreakCard: View {
         .accessibilityLabel(accessibilityText)
     }
 
-    /// The localized "%d days" with the number set large and heavy, so word order follows the language.
+    /// The localized "%d day(s)" with the number set large and heavy, so word order follows the language.
     private var styledDays: AttributedString {
         var styled = AttributedString(daysText)
         styled.font = Font.title3.weight(.semibold)
         if let range = styled.range(of: String(summary.currentStreak)) {
-            styled[range].font = Font.system(.largeTitle, design: .rounded).weight(.heavy)
+            // Tabular digits so the line doesn't shift width when the number rolls.
+            styled[range].font = Font.system(.largeTitle, design: .rounded).weight(.heavy).monospacedDigit()
         }
         return styled
     }

@@ -40,7 +40,7 @@ struct BadgesRow: View {
                     Spacer(minLength: 8)
                     Text(countText)
                         .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(ValleyTheme.metaText)
                     Image(systemName: "chevron.right")
                         .font(.footnote.weight(.semibold))
                         .foregroundStyle(.tertiary)
@@ -137,7 +137,7 @@ private struct AllBadgesSheet: View {
                                      ? LibraryStrings.t(.earned, lang)
                                      : LibraryStrings.rule(badge.kind, lang))
                                     .font(.subheadline)
-                                    .foregroundStyle(badge.earned ? ValleyTheme.accentText : Color.secondary)
+                                    .foregroundStyle(badge.earned ? ValleyTheme.accentText : ValleyTheme.metaText)
                                     .fixedSize(horizontal: false, vertical: true)
                             }
                             Spacer(minLength: 0)

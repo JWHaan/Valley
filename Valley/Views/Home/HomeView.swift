@@ -12,6 +12,9 @@ struct HomeView: View {
     @ScaledMetric(relativeTo: .title3) private var greetingSize: CGFloat = 20
     @ScaledMetric(relativeTo: .headline) private var planThumbSize: CGFloat = ValleyTheme.thumbSize
 
+    /// The Today cards rise in once per launch; never again on a segment or tab switch.
+    @State private var playEntrance = !HomeEntrance.hasPlayed
+
     private var lang: AppLang { languages.profile.primary }
 
     var body: some View {
@@ -79,14 +82,21 @@ struct HomeView: View {
         ScrollView {
             LazyVStack(spacing: 16) {
                 GroupStatusBanner(lang: lang)
+                    .valleyEntrance(index: 0, isActive: playEntrance)
                 TodayReadingCard()
+                    .valleyEntrance(index: 1, isActive: playEntrance)
                 continuePlanCard
+                    .valleyEntrance(index: 2, isActive: playEntrance)
             }
             .padding(.horizontal, ValleyTheme.margin)
             .padding(.top, 4)
             .padding(.bottom, 24)
         }
         .refreshable { await refreshGroup() }
+        .onAppear { HomeEntrance.hasPlayed = true }
+        // The switch rebuilds this subtree on Today -> Community -> Today, which would reset the
+        // entrance; switching it off on the first disappear keeps it once per launch.
+        .onDisappear { playEntrance = false }
     }
 
     private var continuePlanCard: some View {
@@ -108,7 +118,7 @@ struct HomeView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(HomeStrings.t(.continuePlan, lang))
                         .font(.caption.weight(.semibold))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(ValleyTheme.metaText)
                     Text(group.plan.title(for: lang))
                         .font(.headline)
                         .foregroundStyle(ValleyTheme.ink)
@@ -116,7 +126,7 @@ struct HomeView: View {
                         .fixedSize(horizontal: false, vertical: true)
                     Text(HomeStrings.t(.dayOfTotal, lang, day, total))
                         .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(ValleyTheme.metaText)
                 }
 
                 Spacer(minLength: 8)
@@ -131,7 +141,7 @@ struct HomeView: View {
             .valleyCard()
             .contentShape(RoundedRectangle(cornerRadius: ValleyTheme.cardRadius, style: .continuous))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.valleyPress)
     }
 
     /// Pull to refresh never spins past the deadline; GroupStatusBanner reports any failure.
@@ -170,7 +180,7 @@ private struct HomeSegmentBar: View {
         let isSelected = selection == segment
         return Button {
             guard !isSelected else { return }
-            withAnimation(.snappy(duration: 0.28)) { selection = segment }
+            withValleyAnimation(ValleyMotion.quick) { selection = segment }
         } label: {
             Text(title(for: segment))
                 .font(.system(size: isSelected ? selectedSize : unselectedSize,

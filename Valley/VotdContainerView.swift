@@ -37,7 +37,7 @@ private struct VotdImagesView: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text("votd.heading")
                     .font(.caption2)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(ValleyTheme.metaText)
                 Group {
                     if let artwork {
                         Text(artwork.title)
@@ -64,7 +64,7 @@ private struct VotdImagesView: View {
                 } else {
                     Text("votd.no_images")
                         .font(.callout)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(ValleyTheme.metaText)
                         .frame(maxWidth: .infinity, minHeight: 200)
                 }
             } else if let errorMessage {

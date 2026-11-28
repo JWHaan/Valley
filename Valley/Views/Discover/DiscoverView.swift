@@ -42,7 +42,7 @@ struct DiscoverView: View {
             }
             .padding(.top, 8)
             .padding(.bottom, 24)
-            .animation(.snappy(duration: 0.25), value: isSearching)
+            .valleyAnimation(ValleyMotion.quick, value: isSearching)
         }
         .background(ValleyTheme.canvas.ignoresSafeArea())
         .navigationTitle(DiscoverStrings.t(.discoverTitle, lang))
@@ -102,7 +102,7 @@ struct DiscoverView: View {
                                 tint: Self.cardTints[index % Self.cardTints.count]
                             )
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.valleyPress)
                     }
                 }
             }
@@ -152,7 +152,7 @@ private struct DiscoverTile: View {
                         in: RoundedRectangle(cornerRadius: ValleyTheme.tileRadius, style: .continuous))
             .contentShape(RoundedRectangle(cornerRadius: ValleyTheme.tileRadius, style: .continuous))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.valleyPress)
     }
 }
 

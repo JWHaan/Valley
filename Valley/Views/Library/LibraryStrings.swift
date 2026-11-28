@@ -12,7 +12,7 @@ enum LibraryStrings {
         case emptyHighlights, emptyNotes, emptySaved, emptyPrayers
         case newPrayer, answered, markAnswered, privateTag, sharedTag, delete
         case phoneOnly, offlineCached, notSynced
-        case streakTitle, streakDays, streakBest, streakZero
+        case streakTitle, streakDay, streakDays, streakBest, streakZero
         case badgesTitle, badgesCount, allBadges, earned, locked
         case bFirstHighlight, rFirstHighlight, bFirstNote, rFirstNote, bFirstSave, rFirstSave
         case bFirstPrayer, rFirstPrayer, bFirstReflection, rFirstReflection, bFirstPlanDay, rFirstPlanDay
@@ -115,6 +115,8 @@ enum LibraryStrings {
              .ta: "இன்னும் ஒத்திசைக்கப்படவில்லை"]
         case .streakTitle:
             [.en: "App streak", .zhHans: "连续使用", .ms: "Rentetan aplikasi", .ta: "தொடர் பயன்பாடு"]
+        case .streakDay:
+            [.en: "%d day", .zhHans: "%d 天", .ms: "%d hari", .ta: "%d நாள்"]
         case .streakDays:
             [.en: "%d days", .zhHans: "%d 天", .ms: "%d hari", .ta: "%d நாட்கள்"]
         case .streakBest:

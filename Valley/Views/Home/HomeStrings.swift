@@ -8,7 +8,7 @@ enum HomeStrings {
         case today, community
         case morning, afternoon, evening
         case morningNoName, afternoonNoName, eveningNoName
-        case todayDay, startsOn, readToday, presence
+        case todayDay, startsOn, readToday, presence, presenceNone
         case continuePlan, dayOfTotal, noReading
         case communityHeader
     }
@@ -43,7 +43,9 @@ enum HomeStrings {
         case .readToday:
             [.en: "Read today's passage", .zhHans: "阅读今日经文", .ms: "Baca petikan hari ini", .ta: "இன்றைய பகுதியை வாசி"]
         case .presence:
-            [.en: "%d of %d read today", .zhHans: "今天 %d/%d 人已读", .ms: "%d daripada %d sudah membaca hari ini", .ta: "இன்று %d/%d பேர் வாசித்தனர்"]
+            [.en: "%d read today", .zhHans: "今天 %d 人已读", .ms: "%d orang sudah membaca hari ini", .ta: "இன்று %d பேர் வாசித்தனர்"]
+        case .presenceNone:
+            [.en: "Be the first to read today", .zhHans: "成为今天第一个读经的人", .ms: "Jadilah yang pertama membaca hari ini", .ta: "இன்று முதலில் வாசிப்பவராக இருங்கள்"]
         case .continuePlan:
             [.en: "Continue plan", .zhHans: "继续计划", .ms: "Teruskan pelan", .ta: "திட்டத்தைத் தொடர்"]
         case .dayOfTotal:
