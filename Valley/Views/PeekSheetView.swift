@@ -28,6 +28,11 @@ struct PeekContent: View {
     let ref: PassageRef
     let primary: AppLang
     let heart: AppLang
+    /// False when the host already shows the primary-language verse (the verse sheet's
+    /// 简体中文 pane), so English is not shown twice.
+    let showsPrimary: Bool
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// Current single verse (moves with Prev / Next, independent of the reader).
     @State private var current: PassageRef
@@ -43,10 +48,11 @@ struct PeekContent: View {
 
     private static let contextVerses = 2
 
-    init(ref: PassageRef, primary: AppLang, heart: AppLang) {
+    init(ref: PassageRef, primary: AppLang, heart: AppLang, showsPrimary: Bool = true) {
         self.ref = ref
         self.primary = primary
         self.heart = heart
+        self.showsPrimary = showsPrimary
         _current = State(initialValue: Self.singleVerse(of: ref))
     }
 
@@ -88,19 +94,23 @@ struct PeekContent: View {
 
             VStack(alignment: .leading, spacing: 20) {
                 heartText
-                Divider()
-                primaryText
+                if showsPrimary {
+                    Divider()
+                    primaryText
+                }
             }
             .id(displayedRef) // drives the slide transition between verses
+            // Under Reduce Motion the next verse fades in place instead of sliding.
             .transition(.asymmetric(
-                insertion: .move(edge: stepDirection).combined(with: .opacity),
+                insertion: reduceMotion ? .opacity : .move(edge: stepDirection).combined(with: .opacity),
                 removal: .opacity
             ))
 
+            // The licence line for the heart-language text, in a colour that stays legible.
             if let caption = currentMeta?.copyright {
                 Text(caption)
                     .font(.caption2)
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(ValleyTheme.metaText)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
 
@@ -125,7 +135,7 @@ struct PeekContent: View {
         VStack(alignment: .leading, spacing: 8) {
             Label(heart.displayName, systemImage: "heart.fill")
                 .font(.caption.weight(.semibold))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(ValleyTheme.metaText)
                 .labelStyle(.titleAndIcon)
 
             let bref = BibleService.bibleReference(displayedRef, lang: heart)
@@ -149,7 +159,7 @@ struct PeekContent: View {
             // The language of the text actually shown (Malay readers see BSB, which is English).
             Text(verbatim: "\(sourceLanguage(forReading: primary).displayName) · \(primaryAbbr)")
                 .font(.caption.weight(.semibold))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(ValleyTheme.metaText)
 
             let bref = BibleService.bibleReference(displayedRef, lang: primary)
             let abbr = primaryAbbr
@@ -215,7 +225,7 @@ struct PeekContent: View {
 
     private var contextButton: some View {
         Button {
-            withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
+            withValleyAnimation(ValleyMotion.sheet) {
                 showsContext.toggle()
             }
             UISelectionFeedbackGenerator().selectionChanged()
@@ -275,7 +285,7 @@ struct PeekContent: View {
 
     private func step(_ offset: Int) {
         stepDirection = offset > 0 ? .trailing : .leading
-        withAnimation(.spring(response: 0.32, dampingFraction: 0.9)) {
+        withValleyAnimation(ValleyMotion.sheet) {
             current = current.stepped(by: offset, maxVerse: verseCount)
         }
         UISelectionFeedbackGenerator().selectionChanged()
@@ -338,7 +348,7 @@ struct PeekContent: View {
         let h = heart, p = primary
         let knownHeartAbbr = currentMeta?.heartAbbr
         let knownPrimaryAbbr = currentMeta?.primaryAbbr
-        withAnimation { copyState = .copying }
+        withValleyAnimation(ValleyMotion.quick) { copyState = .copying }
 
         let text = await withDeadline(VerseTiming.deadline) { () async -> String? in
             async let heartPassage = try? BibleService.passageText(shown, lang: h)
@@ -355,17 +365,17 @@ struct PeekContent: View {
 
         guard let text, !text.isEmpty else {
             UINotificationFeedbackGenerator().notificationOccurred(.error)
-            withAnimation { copyState = .failed }
+            withValleyAnimation(ValleyMotion.quick) { copyState = .failed }
             try? await Task.sleep(for: .seconds(2))
-            if copyState == .failed { withAnimation { copyState = .idle } }
+            if copyState == .failed { withValleyAnimation(ValleyMotion.exit) { copyState = .idle } }
             return
         }
 
         UIPasteboard.general.string = text
         UINotificationFeedbackGenerator().notificationOccurred(.success)
-        withAnimation { copyState = .copied }
+        withValleyAnimation(ValleyMotion.quick) { copyState = .copied }
         try? await Task.sleep(for: .seconds(1.5))
-        if copyState == .copied { withAnimation { copyState = .idle } }
+        if copyState == .copied { withValleyAnimation(ValleyMotion.exit) { copyState = .idle } }
     }
 
     private static func singleVerse(of ref: PassageRef) -> PassageRef {
