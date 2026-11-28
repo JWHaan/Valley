@@ -121,11 +121,29 @@ echo "Translation backend is up. Keep this window open (and the Mac online) duri
 echo "Logs: $LOG_DIR"
 
 # Watchdog: restart whatever dies, and re-register a new tunnel URL.
+# A quick tunnel can also stay running after Cloudflare drops it ("Tunnel not found"), so every
+# 30 s the public URL is checked too; after 3 failed checks in a row the tunnel is replaced.
+TICK=0 TUNNEL_FAILS=0
 while true; do
   sleep 5
+  TICK=$((TICK + 1))
   if ! kill -0 "$PROXY_PID" 2>/dev/null; then echo "Proxy exited — restarting."; start_proxy; fi
   if ! kill -0 "$TUNNEL_PID" 2>/dev/null; then
     echo "Tunnel exited — restarting."
+    TUNNEL_FAILS=0
     start_tunnel || echo "Tunnel restart failed; retrying in 5s."
+  elif (( TICK % 6 == 0 )); then
+    if curl -fsS -o /dev/null --max-time 8 --doh-url https://1.1.1.1/dns-query "$TUNNEL_URL/health" 2>/dev/null; then
+      TUNNEL_FAILS=0
+    else
+      TUNNEL_FAILS=$((TUNNEL_FAILS + 1))
+      if (( TUNNEL_FAILS >= 3 )); then
+        echo "Tunnel stopped answering — replacing it."
+        kill "$TUNNEL_PID" 2>/dev/null || true
+        wait "$TUNNEL_PID" 2>/dev/null || true
+        TUNNEL_FAILS=0
+        start_tunnel || echo "Tunnel restart failed; retrying in 5s."
+      fi
+    fi
   fi
 done
