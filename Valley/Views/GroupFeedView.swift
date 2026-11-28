@@ -23,6 +23,7 @@ struct GroupFeedView: View {
         ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(spacing: 10) {
+                    GroupStatusBanner(lang: lang)
                     if comments.isEmpty {
                         ContentUnavailableView(
                             PlanStrings.t(.noComments, lang),
@@ -35,7 +36,9 @@ struct GroupFeedView: View {
                             comment: comment,
                             author: group.member(comment.authorId),
                             readerLang: lang,
-                            isMine: comment.authorId == me
+                            isMine: comment.authorId == me,
+                            isFailed: group.isFailed(comment),
+                            onRetry: { Task { await group.retryComment(comment.id) } }
                         )
                         .id(comment.id)
                         .transition(.asymmetric(insertion: .move(edge: .bottom).combined(with: .opacity),
@@ -45,6 +48,7 @@ struct GroupFeedView: View {
                 .padding(.horizontal, 16)
                 .padding(.vertical, 12)
                 .animation(.spring(duration: 0.35), value: comments)
+                .animation(.spring(duration: 0.35), value: group.lastError)
             }
             .scrollDismissesKeyboard(.interactively)
             .onChange(of: comments.last?.id) { _, lastId in
@@ -93,11 +97,18 @@ struct GroupFeedView: View {
 
                 Button {
                     let text = draft
+                    // Tag the post with the language it was actually written in (Wei may write
+                    // in 中文 even though English is their reading language).
+                    let writtenIn = TranslationService.detectLanguage(
+                        of: text, among: [languages.profile.primary] + (languages.profile.effectiveHeart.map { [$0] } ?? []),
+                        fallback: lang
+                    )
                     draft = ""
                     sendTrigger += 1
                     Task {
+                        // A failed post stays in the feed as "Not sent · Tap to retry", so the text isn't lost.
                         await group.postComment(text: text, verseRef: tagsVerse ? verseRef : nil,
-                                                authorId: me, lang: lang, day: day.day)
+                                                authorId: me, lang: writtenIn, day: day.day)
                     }
                 } label: {
                     Image(systemName: "arrow.up.circle.fill")

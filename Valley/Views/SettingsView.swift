@@ -44,7 +44,7 @@ struct SettingsView: View {
                     Text("Languages")
                 } footer: {
                     if let heart = profile.effectiveHeart {
-                        Text("Touch and hold any verse to peek at it in \(heart.displayName). Your place in the reader stays put.")
+                        Text("Tap any verse to peek at it in \(heart.displayName). Your place in the reader stays put.")
                     } else {
                         Text("Add a second language to peek at verses in the language you pray in.")
                     }

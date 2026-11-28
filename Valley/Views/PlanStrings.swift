@@ -11,6 +11,7 @@ enum PlanStrings {
         case finishedDay, readIn, translatedFrom, viewOriginal, hideOriginal
         case placeholder, noComments, you, send, tagVerse, switchPersona
         case alsoRead, choosePlan, daysCount, adaptedFrom, viewOnYouVersion
+        case cantReachGroup, retry, notSent, writtenIn
     }
 
     static func t(_ key: Key, _ lang: AppLang, _ args: CVarArg...) -> String {
@@ -69,6 +70,16 @@ enum PlanStrings {
         case .viewOnYouVersion:
             [.en: "View original plan on YouVersion", .zhHans: "在 YouVersion 查看原计划",
              .ms: "Lihat rancangan asal di YouVersion", .ta: "YouVersion-இல் மூலத் திட்டத்தைக் காண்க"]
+        case .cantReachGroup:
+            [.en: "Can't reach your group", .zhHans: "无法连接到小组", .ms: "Tidak dapat menghubungi kumpulan anda",
+             .ta: "உங்கள் குழுவை அடைய முடியவில்லை"]
+        case .retry:
+            [.en: "Retry", .zhHans: "重试", .ms: "Cuba lagi", .ta: "மீண்டும் முயல்க"]
+        case .notSent:
+            [.en: "Not sent · Tap to retry", .zhHans: "未发送 · 点按重试", .ms: "Tidak dihantar · Ketik untuk cuba lagi",
+             .ta: "அனுப்பப்படவில்லை · மீண்டும் முயல தட்டவும்"]
+        case .writtenIn:
+            [.en: "Written in %@", .zhHans: "以%@撰写", .ms: "Ditulis dalam %@", .ta: "%@ மொழியில் எழுதப்பட்டது"]
         }
     }
 }

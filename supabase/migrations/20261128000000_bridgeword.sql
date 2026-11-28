@@ -59,6 +59,23 @@ create policy "demo all" on public.members  for all to anon, authenticated using
 create policy "demo all" on public.progress for all to anon, authenticated using (true) with check (true);
 create policy "demo all" on public.comments for all to anon, authenticated using (true) with check (true);
 
+-- Newer Supabase projects don't auto-grant the API roles access to new public tables.
+-- Without these, every app request (and every realtime event) fails with 42501.
+grant usage on schema public to anon, authenticated;
+grant select, insert, update, delete on public.groups, public.members, public.progress, public.comments
+  to anon, authenticated;
+
+-- Where the translate Edge Function finds the team laptop's model (scripts/local-llm/start.sh
+-- registers its tunnel URL here). Service role only: RLS on, no policies, no anon/authenticated grants.
+create table if not exists public.llm_endpoint (
+  id         int primary key default 1 check (id = 1),
+  url        text not null,
+  updated_at timestamptz not null default now()
+);
+alter table public.llm_endpoint enable row level security;
+revoke all on public.llm_endpoint from anon, authenticated;
+grant select, insert, update on public.llm_endpoint to service_role;
+
 -- ---------------------------------------------------------------- realtime
 
 -- Full row images so UPDATE events (re-checking a day) carry every column.

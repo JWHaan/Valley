@@ -115,12 +115,32 @@ It works **offline out of the box** (in-memory `LocalDemoBackend`, no translatio
    (tables, open demo RLS, Realtime, seed group "Tan Family Cell Group" + Sarah / Wei / Ah Ma).
 2. **Edge Function** (needs the Supabase CLI):
    ```bash
-   supabase functions deploy translate
-   supabase secrets set OPENAI_API_KEY=sk-...
+   supabase functions deploy translate --no-verify-jwt
    ```
-3. **Swift package**: already added to the project by Evan (`supabase-swift`, product Supabase).
-4. **Config**: put the project URL + anon key in `Valley/AppKey.swift` (`supabaseURL`, `supabaseAnonKey`;
-   template in `AppKey.sample.swift`, gitignored).
+   `--no-verify-jwt` matters: the app calls with the publishable key, which isn't a JWT, so
+   with JWT verification on every call 401s. Deploying from the dashboard instead? Turn
+   **Verify JWT** off in the function's settings.
+3. **Translation model, open source, no API key.** Reflections are translated by Gemma 4
+   (open weights) running in [Ollama](https://github.com/ollama/ollama) on a team laptop. The
+   Edge Function reaches it through a free Cloudflare quick tunnel (no Cloudflare account needed).
+   On the laptop (Apple Silicon, 16 GB RAM is enough):
+   ```bash
+   brew install ollama cloudflared deno
+   scripts/local-llm/start.sh
+   ```
+   On the first run, the script creates a token in `~/.config/bridgeword/llm-token` and stops. Set
+   that token as the `LOCAL_LLM_TOKEN` secret (Dashboard → Edge Functions → Secrets, or
+   `supabase secrets set LOCAL_LLM_TOKEN=$(cat ~/.config/bridgeword/llm-token)`), then run the
+   script again. It downloads the model (~9 GB, once), starts Ollama, a token-checking proxy
+   (`scripts/local-llm/proxy.ts`) and the tunnel, then registers the tunnel URL with the function,
+   so a new tunnel URL never needs a dashboard edit. Keep it running, and the laptop awake and
+   online, for the demo. Seeded comments already carry their translations.
+   Optional hosted fallback: `supabase secrets set OPENAI_API_KEY=sk-...` (tried only if the
+   laptop model is down; `OPENAI_BASE_URL` points it at any OpenAI-compatible API).
+4. **Swift package**: already added to the project by Evan (`supabase-swift`, product Supabase).
+5. **Config**: put the project URL + publishable (anon) key in `Valley/AppKey.swift`
+   (`supabaseURL`, `supabaseAnonKey`; the file is gitignored). Never put a secret or
+   service-role key there.
 
 Console prints `using LocalDemoBackend` while those are still placeholders.
 

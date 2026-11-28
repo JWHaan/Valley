@@ -9,11 +9,16 @@ struct CommentRowView: View {
     let author: GroupMember?
     let readerLang: AppLang
     let isMine: Bool
+    var isFailed: Bool = false
+    var onRetry: (() -> Void)? = nil
 
     @State private var showsOriginal = false
 
     var body: some View {
-        let display = comment.displayText(for: readerLang)
+        // Your own words are always shown as you wrote them, never machine-translated back to you.
+        let display = isMine ? (text: comment.text, isTranslated: false) : comment.displayText(for: readerLang)
+        // A comment in another language that has no translation yet (e.g. translate is down).
+        let isUntranslatedForeign = !isMine && !display.isTranslated && comment.lang != readerLang
 
         HStack(alignment: .top, spacing: 10) {
             avatar
@@ -64,6 +69,21 @@ struct CommentRowView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .buttonStyle(.plain)
+                } else if isUntranslatedForeign {
+                    Text(PlanStrings.t(.writtenIn, readerLang, comment.lang.displayName))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+
+                if isFailed {
+                    Button {
+                        onRetry?()
+                    } label: {
+                        Label(PlanStrings.t(.notSent, readerLang), systemImage: "exclamationmark.circle.fill")
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(.red)
+                    }
+                    .buttonStyle(.plain)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -71,6 +91,7 @@ struct CommentRowView: View {
         .padding(12)
         .background(isMine ? Color.accentColor.opacity(0.07) : Color.secondary.opacity(0.06),
                     in: .rect(cornerRadius: 16))
+        .opacity(isFailed ? 0.75 : 1)
     }
 
     private var avatar: some View {

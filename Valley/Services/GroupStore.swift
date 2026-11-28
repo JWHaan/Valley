@@ -15,15 +15,40 @@ import Observation
     private(set) var members: [GroupMember] = []
     private(set) var progress: [MemberProgress] = []
     private(set) var comments: [GroupComment] = []
+    /// Shown as a banner with a Retry button (GroupStatusBanner). Cleared once a refresh succeeds
+    /// and no failed write is left for Retry to re-send.
     private(set) var lastError: String?
     /// Most recent check-in by someone else, for the "Ah Ma finished Day 1" caption.
     private(set) var latestCheckIn: MemberProgress?
+    /// Comments whose insert failed. They stay in the feed with "Not sent · Tap to retry".
+    private(set) var failedCommentIds: Set<UUID> = []
 
     var currentDay = 1
     var isLive: Bool { backend.isLive }
 
     @ObservationIgnored private var subscription: GroupSubscription?
+    @ObservationIgnored private var subscriptionGeneration = 0
+    @ObservationIgnored private var resubscribeTask: Task<Void, Never>?
     @ObservationIgnored private var currentMemberId: UUID?
+    @ObservationIgnored private var isStarted = false
+    @ObservationIgnored private var hasLoaded = false
+    @ObservationIgnored private var refreshTask: Task<Void, Never>?
+    /// Realtime events that arrive while a fetch is in flight; replayed over the snapshot.
+    @ObservationIgnored private var eventsDuringRefresh: [GroupEvent]?
+    /// Optimistic writes not yet confirmed by the backend; a refresh must not drop them.
+    @ObservationIgnored private var pendingCommentIds: Set<UUID> = []
+    @ObservationIgnored private var pendingProgressKeys: Set<String> = []
+    /// A refresh was asked for while one was in flight; run one more once it finishes.
+    @ObservationIgnored private var refreshAgain = false
+    /// Pending writes the server has already shown back to us (realtime echo or a snapshot).
+    /// If the request then reports an error, only its response was lost: the write landed.
+    @ObservationIgnored private var echoedCommentIds: Set<UUID> = []
+    @ObservationIgnored private var echoedProgressKeys: Set<String> = []
+    /// What Retry has to redo. `lastError` stays until all of it is clear.
+    @ObservationIgnored private var lastRefreshFailed = false
+    @ObservationIgnored private var failedCheckIns: [String: MemberProgress] = [:]
+    /// Comments sent without some translations, being filled in later.
+    @ObservationIgnored private var translationRepairs: [UUID: Task<Void, Never>] = [:]
 
     init(groupId: UUID = SeedIDs.group,
          plan: CanonicalPlan? = nil,
@@ -54,8 +79,10 @@ import Observation
     }
 
     /// Every language someone in the group reads in — the translation targets.
+    /// Falls back to the seeded demo members so a failed member fetch doesn't switch translation off.
     var groupLanguages: Set<AppLang> {
-        Set(members.flatMap(\.languages))
+        let source = members.isEmpty ? SeedPlanData.demoMembers : members
+        return Set(source.flatMap(\.languages))
     }
 
     func member(_ id: UUID) -> GroupMember? {
@@ -74,96 +101,386 @@ import Observation
         comments.filter { $0.planId == plan.id && $0.day == day }.sorted { $0.createdAt < $1.createdAt }
     }
 
+    func isFailed(_ comment: GroupComment) -> Bool {
+        failedCommentIds.contains(comment.id)
+    }
+
     // MARK: Lifecycle
 
-    /// Loads everything and opens the realtime channel. Safe to call repeatedly.
+    /// Opens the realtime channel, then loads everything. Safe to call repeatedly.
     func start(currentMemberId: UUID) async {
         self.currentMemberId = currentMemberId
+        isStarted = true
+        // Subscribe first so nothing that happens during the initial fetch is missed.
+        ensureSubscribed()
         await refresh()
-        guard subscription == nil else { return }
-        subscription = backend.subscribeToGroup(
-            groupId: groupId,
-            onProgress: { [weak self] row in
-                Task { @MainActor in self?.apply(progress: row, fromRealtime: true) }
-            },
-            onComment: { [weak self] comment in
-                Task { @MainActor in self?.apply(comment: comment) }
-            }
-        )
     }
 
     func setCurrentMember(_ id: UUID) {
         currentMemberId = id
         latestCheckIn = nil
+        // A check-in that failed for another persona isn't this one's to retry.
+        let othersFailed = failedCheckIns.filter { $0.value.memberId != id }
+        if !othersFailed.isEmpty {
+            for key in othersFailed.keys { failedCheckIns[key] = nil }
+            clearErrorIfSettled()
+        }
     }
 
     func stop() {
+        isStarted = false
+        resubscribeTask?.cancel()
+        resubscribeTask = nil
         subscription?.cancel()
         subscription = nil
     }
 
+    /// Call when the app returns to the foreground: catches up on anything missed while the
+    /// phone was locked or the socket was reconnecting.
+    func appBecameActive() async {
+        guard isStarted else { return }
+        ensureSubscribed()
+        await refresh()
+    }
+
+    /// Re-fetches everything. A call made while a fetch is in flight waits for one more fetch
+    /// after it, since the one in flight may have started before whatever prompted the call.
     func refresh() async {
+        if let refreshTask {
+            refreshAgain = true
+            await refreshTask.value
+            return
+        }
+        let task = Task {
+            repeat {
+                refreshAgain = false
+                await performRefresh()
+            } while refreshAgain
+            refreshTask = nil
+        }
+        refreshTask = task
+        await task.value
+    }
+
+    /// The banner's Retry: re-fetch, then re-send any check-in or comment that failed.
+    func retryFailed() async {
+        await refresh()
+        let checkIns = failedCheckIns.values.sorted { ($0.planId, $0.day) < ($1.planId, $1.day) }
+        for failed in checkIns {
+            await markDayComplete(memberId: failed.memberId, day: failed.day,
+                                  readLang: failed.readLang, planId: failed.planId)
+        }
+        let unsent = comments.filter { failedCommentIds.contains($0.id) }.sorted { $0.createdAt < $1.createdAt }
+        for comment in unsent {
+            await retryComment(comment.id)
+        }
+    }
+
+    private func performRefresh() async {
+        eventsDuringRefresh = []
+        defer { eventsDuringRefresh = nil }
         do {
             let backend = self.backend
             let groupId = self.groupId
-            members = try await backend.fetchMembers(groupId: groupId)
-            let memberIds = members.map(\.id)
-            async let fetchedProgress = backend.fetchProgress(memberIds: memberIds)
+            let fetchedMembers = try await backend.fetchMembers(groupId: groupId)
+            async let fetchedProgress = backend.fetchProgress(memberIds: fetchedMembers.map(\.id))
             async let fetchedComments = backend.fetchComments(groupId: groupId)
-            progress = try await fetchedProgress
-            comments = try await fetchedComments
-            lastError = nil
+            let (serverProgress, serverComments) = try await (fetchedProgress, fetchedComments)
+
+            let previousProgress = progress
+            members = fetchedMembers
+
+            // Server snapshot + our optimistic check-ins that are still in flight.
+            let serverKeys = Set(serverProgress.map(Self.key))
+            echoedProgressKeys.formUnion(pendingProgressKeys.intersection(serverKeys))
+            var mergedProgress = serverProgress
+            for row in progress where pendingProgressKeys.contains(Self.key(row))
+                && !serverKeys.contains(Self.key(row)) {
+                mergedProgress.append(row)
+            }
+            progress = mergedProgress
+
+            // Server snapshot + our comments that are still sending or failed to send.
+            let serverIds = Set(serverComments.map(\.id))
+            echoedCommentIds.formUnion(pendingCommentIds.intersection(serverIds))
+            // Reported an error but reached the server after all; its translations may still be missing.
+            let landed = failedCommentIds.intersection(serverIds)
+            failedCommentIds.subtract(serverIds)
+            let localOnly = comments.filter {
+                !serverIds.contains($0.id)
+                    && (pendingCommentIds.contains($0.id) || failedCommentIds.contains($0.id))
+            }
+            comments = serverComments + localOnly
+
+            // Anything that streamed in while we were fetching is newer than the snapshot.
+            for event in eventsDuringRefresh ?? [] { apply(event) }
+
+            // Catch-up caption: someone else checked in while we weren't listening.
+            if hasLoaded {
+                let previousKeys = Set(previousProgress.map(Self.key))
+                let newCheckIns = progress.filter { row in
+                    row.memberId != currentMemberId && row.planId == plan.id
+                        && !previousKeys.contains(Self.key(row))
+                }
+                if let newest = newCheckIns.max(by: { $0.completedAt < $1.completedAt }) {
+                    latestCheckIn = newest
+                }
+            }
+            hasLoaded = true
+            // A check-in that reported an error but reached the server needs no retry.
+            for key in failedCheckIns.keys where serverKeys.contains(key) { failedCheckIns[key] = nil }
+            lastRefreshFailed = false
+            clearErrorIfSettled()
+            for id in landed { repairTranslationsIfNeeded(of: id) }
+            resumeTranslationRepairs()
         } catch {
-            lastError = error.localizedDescription
+            lastRefreshFailed = true
+            lastError = GroupBackendError.message(for: error)
             print("[BridgeWord] refresh failed: \(error)")
+        }
+    }
+
+    // MARK: Realtime
+
+    private func ensureSubscribed() {
+        guard subscription == nil else { return }
+        resubscribeTask?.cancel()
+        resubscribeTask = nil
+        subscriptionGeneration += 1
+        let generation = subscriptionGeneration
+        subscription = backend.subscribeToGroup(
+            groupId: groupId,
+            onEvent: { [weak self] event in
+                Task { @MainActor in self?.receive(event) }
+            },
+            onSubscribed: { [weak self] in
+                Task { @MainActor in self?.subscriptionJoined(generation: generation) }
+            },
+            onFailure: { [weak self] in
+                Task { @MainActor in self?.subscriptionFailed(generation: generation) }
+            }
+        )
+    }
+
+    /// The channel joined, or rejoined after a dropped connection. Nothing sent while it was
+    /// down arrives as an event, so catch up with a fresh snapshot.
+    private func subscriptionJoined(generation: Int) {
+        guard generation == subscriptionGeneration, isStarted else { return }
+        Task { await refresh() }
+    }
+
+    private func subscriptionFailed(generation: Int) {
+        guard generation == subscriptionGeneration else { return }
+        subscription = nil
+        guard isStarted else { return }
+        // The SDK already retried with backoff; try a fresh channel again shortly.
+        resubscribeTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(10))
+            guard !Task.isCancelled else { return }
+            self?.ensureSubscribed()
+        }
+    }
+
+    private func receive(_ event: GroupEvent) {
+        eventsDuringRefresh?.append(event)
+        apply(event)
+    }
+
+    private func apply(_ event: GroupEvent) {
+        switch event {
+        case .progress(let row):
+            apply(progress: row, fromRealtime: true)
+        case .progressDeleted(let memberId, let planId, let day):
+            let key = Self.key(memberId, planId, day)
+            progress.removeAll { Self.key($0) == key }
+            if let latest = latestCheckIn, Self.key(latest) == key { latestCheckIn = nil }
+        case .comment(let comment):
+            apply(comment: comment)
+        case .commentDeleted(let id):
+            comments.removeAll { $0.id == id }
+            if failedCommentIds.remove(id) != nil { clearErrorIfSettled() }
         }
     }
 
     // MARK: Actions
 
-    func markDayComplete(memberId: UUID, day: Int, readLang: AppLang) async {
-        // Optimistic: show the checkmark immediately.
-        let planId = plan.id
+    /// Optimistic check-in for the current plan (or `planId`). Returns false (and sets `lastError`)
+    /// if the backend rejected it; the banner's Retry then sends it again (it's an upsert, so that's safe).
+    @discardableResult
+    func markDayComplete(memberId: UUID, day: Int, readLang: AppLang, planId: String? = nil) async -> Bool {
+        let planId = planId ?? plan.id
+        let key = Self.key(memberId, planId, day)
         let optimistic = MemberProgress(memberId: memberId, planId: planId, day: day, completedAt: .now, readLang: readLang)
+        pendingProgressKeys.insert(key)
+        echoedProgressKeys.remove(key)
         apply(progress: optimistic, fromRealtime: false)
+        defer {
+            pendingProgressKeys.remove(key)
+            echoedProgressKeys.remove(key)
+        }
         do {
             _ = try await backend.markDayComplete(memberId: memberId, planId: planId, day: day, readLang: readLang)
         } catch {
-            progress.removeAll { $0.memberId == memberId && $0.planId == planId && $0.day == day }
-            lastError = error.localizedDescription
+            // If the server already showed it back to us, only the response was lost.
+            if !echoedProgressKeys.contains(key) {
+                progress.removeAll { Self.key($0) == key }
+                failedCheckIns[key] = optimistic
+                lastError = GroupBackendError.message(for: error)
+                return false
+            }
         }
+        failedCheckIns[key] = nil
+        clearErrorIfSettled()
+        return true
     }
 
     /// Optimistic insert → translate for everyone else's languages → persist with translations.
+    /// On failure the comment stays in the feed, marked as not sent, so nothing typed is lost.
     func postComment(text: String, verseRef: String?, authorId: UUID, lang: AppLang, day: Int) async {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
 
-        var comment = GroupComment(groupId: groupId, planId: plan.id, day: day, verseRef: verseRef,
+        let comment = GroupComment(groupId: groupId, planId: plan.id, day: day, verseRef: verseRef,
                                    authorId: authorId, lang: lang, text: trimmed)
         comments.append(comment)
+        await send(comment)
+    }
 
-        comment.translations = await TranslationService.translate(
-            trimmed, from: lang, to: groupLanguages, backend: backend
-        )
-        replace(comment)
+    /// Re-sends a comment that failed, translating it first if that failed too.
+    func retryComment(_ id: UUID) async {
+        guard failedCommentIds.contains(id),
+              let comment = comments.first(where: { $0.id == id }) else { return }
+        failedCommentIds.remove(id)
+        await send(comment)
+    }
+
+    private func send(_ original: GroupComment) async {
+        var comment = original
+        pendingCommentIds.insert(comment.id)
+        echoedCommentIds.remove(comment.id)
+        defer {
+            pendingCommentIds.remove(comment.id)
+            echoedCommentIds.remove(comment.id)
+        }
+
+        // Translate into whichever group languages it still lacks. If the translator is down,
+        // post it as written now and fill the translations in afterwards.
+        var needsRepair = false
+        let missing = missingTranslations(for: comment)
+        if !missing.isEmpty {
+            if let result = await TranslationService.translate(
+                comment.text, from: comment.lang, to: missing, backend: backend
+            ) {
+                comment.translations.merge(result) { current, _ in current }
+                replace(comment)
+                needsRepair = !result.isEmpty && !missingTranslations(for: comment).isEmpty
+            } else {
+                needsRepair = true
+            }
+        }
 
         do {
             try await backend.insertComment(comment)
         } catch {
-            comments.removeAll { $0.id == comment.id }
-            lastError = error.localizedDescription
+            // If the server already showed it back to us, only the response was lost.
+            if !echoedCommentIds.contains(comment.id) {
+                failedCommentIds.insert(comment.id)
+                lastError = GroupBackendError.message(for: error)
+                return
+            }
         }
+        clearErrorIfSettled()
+        if needsRepair { repairTranslations(of: comment.id) }
+    }
+
+    private func missingTranslations(for comment: GroupComment) -> Set<AppLang> {
+        groupLanguages.subtracting([comment.lang]).filter { comment.translations[$0.rawValue] == nil }
+    }
+
+    private func repairTranslationsIfNeeded(of id: UUID) {
+        guard let comment = comments.first(where: { $0.id == id }),
+              !missingTranslations(for: comment).isEmpty else { return }
+        repairTranslations(of: id)
+    }
+
+    /// A repair gives up after a few minutes and doesn't survive a relaunch, so every successful
+    /// refresh picks up the current member's posted comments that still lack a translation.
+    private func resumeTranslationRepairs() {
+        guard backend.isLive, let me = currentMemberId else { return }
+        for comment in comments where comment.authorId == me
+            && translationRepairs[comment.id] == nil
+            && !failedCommentIds.contains(comment.id) && !pendingCommentIds.contains(comment.id)
+            && !missingTranslations(for: comment).isEmpty {
+            repairTranslations(of: comment.id)
+        }
+    }
+
+    /// Retries the translation of a posted comment a few times, backing off, and saves what it
+    /// gets to the stored row so everyone's feed picks it up.
+    private func repairTranslations(of id: UUID) {
+        guard translationRepairs[id] == nil else { return }
+        translationRepairs[id] = Task { [weak self] in
+            for delay in [3, 10, 30, 60, 120] {
+                try? await Task.sleep(for: .seconds(delay))
+                guard !Task.isCancelled, let store = self else { return }
+                if await store.patchTranslations(of: id) { break }
+            }
+            self?.translationRepairs[id] = nil
+        }
+    }
+
+    /// One repair attempt. True when there's nothing left to do (or nothing it can do).
+    private func patchTranslations(of id: UUID) async -> Bool {
+        guard let comment = comments.first(where: { $0.id == id }),
+              !failedCommentIds.contains(id), !pendingCommentIds.contains(id) else { return true }
+        let missing = missingTranslations(for: comment)
+        guard !missing.isEmpty else { return true }
+        guard let result = await TranslationService.translate(
+            comment.text, from: comment.lang, to: missing, backend: backend
+        ) else { return false }
+        guard !result.isEmpty, var latest = comments.first(where: { $0.id == id }) else { return true }
+        latest.translations.merge(result) { current, _ in current }
+        do {
+            try await backend.updateCommentTranslations(id: id, translations: latest.translations)
+        } catch {
+            print("[BridgeWord] saving translations for \(id) failed: \(error)")
+            return false
+        }
+        if var current = comments.first(where: { $0.id == id }) {
+            current.translations.merge(latest.translations) { current, _ in current }
+            replace(current)
+            return missingTranslations(for: current).isEmpty
+        }
+        return true
+    }
+
+    /// Clears the banner once nothing is left for Retry to do.
+    private func clearErrorIfSettled() {
+        guard !lastRefreshFailed, failedCommentIds.isEmpty, failedCheckIns.isEmpty else { return }
+        lastError = nil
     }
 
     // MARK: Merge helpers
 
+    private static func key(_ memberId: UUID, _ planId: String, _ day: Int) -> String {
+        "\(memberId.uuidString)|\(planId)|\(day)"
+    }
+
+    private static func key(_ row: MemberProgress) -> String {
+        key(row.memberId, row.planId, row.day)
+    }
+
     private func apply(progress row: MemberProgress, fromRealtime: Bool) {
         guard members.isEmpty || members.contains(where: { $0.id == row.memberId }) else { return }
-        let isNew = !progress.contains { $0.memberId == row.memberId && $0.planId == row.planId && $0.day == row.day }
-        progress.removeAll { $0.memberId == row.memberId && $0.planId == row.planId && $0.day == row.day }
+        let key = Self.key(row)
+        let isNew = !progress.contains { Self.key($0) == key }
+        progress.removeAll { Self.key($0) == key }
         progress.append(row)
-        if fromRealtime, isNew, row.memberId != currentMemberId, row.planId == plan.id {
+        guard fromRealtime else { return }
+        if pendingProgressKeys.contains(key) { echoedProgressKeys.insert(key) }
+        // The server has it, so a check-in that reported an error went through after all.
+        if failedCheckIns.removeValue(forKey: key) != nil { clearErrorIfSettled() }
+        if isNew, row.memberId != currentMemberId, row.planId == plan.id {
             latestCheckIn = row
         }
     }
@@ -174,6 +491,12 @@ import Observation
             replace(comment)
         } else {
             comments.append(comment)
+        }
+        if pendingCommentIds.contains(comment.id) { echoedCommentIds.insert(comment.id) }
+        // The server has it, so an insert that reported an error went through after all.
+        if failedCommentIds.remove(comment.id) != nil {
+            clearErrorIfSettled()
+            repairTranslationsIfNeeded(of: comment.id)
         }
     }
 

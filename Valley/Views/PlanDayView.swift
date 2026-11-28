@@ -24,6 +24,7 @@ struct PlanDayView: View {
 
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
+                GroupStatusBanner(lang: lang)
                 header(plan: plan, day: day)
                 ProgressStrip(day: day.day)
                 DayPicker(selection: $group.currentDay, days: plan.days.map(\.day))
@@ -70,6 +71,7 @@ struct PlanDayView: View {
             }
             .padding(.horizontal, 20)
             .padding(.bottom, 100)
+            .animation(.spring(duration: 0.35), value: group.lastError)
         }
         .safeAreaInset(edge: .bottom) {
             completeButton(day: day.day, isDone: isDone)
@@ -216,8 +218,12 @@ struct PlanDayView: View {
     private func completeButton(day: Int, isDone: Bool) -> some View {
         Button {
             guard !isDone else { return }
-            completeTrigger += 1
-            Task { await group.markDayComplete(memberId: me, day: day, readLang: lang) }
+            Task {
+                // Success haptic only once the backend has the check-in; a failure shows the banner.
+                if await group.markDayComplete(memberId: me, day: day, readLang: lang) {
+                    completeTrigger += 1
+                }
+            }
         } label: {
             Label(
                 isDone ? PlanStrings.t(.completed, lang, day) : PlanStrings.t(.markComplete, lang, day),

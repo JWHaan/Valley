@@ -19,14 +19,45 @@ protocol GroupBackend: AnyObject, Sendable {
     func fetchProgress(memberIds: [UUID]) async throws -> [MemberProgress]
     func fetchComments(groupId: UUID) async throws -> [GroupComment]
     func markDayComplete(memberId: UUID, planId: String, day: Int, readLang: AppLang) async throws -> MemberProgress
+    /// Idempotent: sending a comment the server already has (an earlier attempt landed but its
+    /// response was lost) succeeds and overwrites the stored row with this copy.
     func insertComment(_ comment: GroupComment) async throws
+    /// Replaces the stored translations of a comment that went out without them.
+    func updateCommentTranslations(id: UUID, translations: [String: String]) async throws
     func translate(text: String, sourceLang: AppLang, targetLangs: [AppLang]) async throws -> [String: String]
     /// Streams live changes. Call `cancel()` on the returned token when the view goes away.
+    /// `onSubscribed` fires when the channel joins, and again each time it rejoins after a
+    /// dropped connection; events from while it was down are lost, so the caller should re-fetch.
+    /// `onFailure` fires once if the channel can't be joined, or stays down (the server closed
+    /// it, or reconnecting keeps failing); the caller should drop the token and subscribe again later.
     func subscribeToGroup(
         groupId: UUID,
-        onProgress: @escaping @Sendable (MemberProgress) -> Void,
-        onComment: @escaping @Sendable (GroupComment) -> Void
+        onEvent: @escaping @Sendable (GroupEvent) -> Void,
+        onSubscribed: @escaping @Sendable () -> Void,
+        onFailure: @escaping @Sendable () -> Void
     ) -> GroupSubscription
+}
+
+/// One realtime change for the group.
+enum GroupEvent: Sendable {
+    case progress(MemberProgress)
+    case progressDeleted(memberId: UUID, planId: String, day: Int)
+    case comment(GroupComment)
+    case commentDeleted(id: UUID)
+}
+
+/// Readable message for the in-app error banner.
+enum GroupBackendError {
+    static func message(for error: any Error) -> String {
+        let text = String(describing: error)
+        if text.contains("PGRST205") || text.contains("Could not find the table") {
+            return "Group tables aren't set up on Supabase yet (run the migration SQL)."
+        }
+        if let urlError = error as? URLError {
+            return urlError.localizedDescription
+        }
+        return error.localizedDescription
+    }
 }
 
 final class GroupSubscription: Sendable {
@@ -148,8 +179,18 @@ final class SupabaseService: GroupBackend {
     }
 
     func insertComment(_ comment: GroupComment) async throws {
+        // ON CONFLICT (id) DO UPDATE: a retry of a comment that already landed succeeds instead of
+        // failing on the primary key, and saves the translations this attempt added.
         try await client.from("comments")
-            .insert(comment, returning: .minimal)
+            .upsert(comment, onConflict: "id", returning: .minimal)
+            .execute()
+    }
+
+    func updateCommentTranslations(id: UUID, translations: [String: String]) async throws {
+        struct Patch: Encodable, Sendable { let translations: [String: String] }
+        try await client.from("comments")
+            .update(Patch(translations: translations), returning: .minimal)
+            .eq("id", value: id)
             .execute()
     }
 
@@ -168,12 +209,20 @@ final class SupabaseService: GroupBackend {
         return response.translations
     }
 
+    /// How long a joined channel may stay down (socket reconnecting, SDK rejoining) before we
+    /// give up on it and tell the caller to start a fresh one.
+    private static let rejoinGrace: Duration = .seconds(20)
+
     func subscribeToGroup(
         groupId: UUID,
-        onProgress: @escaping @Sendable (MemberProgress) -> Void,
-        onComment: @escaping @Sendable (GroupComment) -> Void
+        onEvent: @escaping @Sendable (GroupEvent) -> Void,
+        onSubscribed: @escaping @Sendable () -> Void,
+        onFailure: @escaping @Sendable () -> Void
     ) -> GroupSubscription {
-        let channel = client.channel("group-\(groupId.uuidString.lowercased())")
+        // A fresh topic per subscription: `client.channel(_:)` hands back an existing channel
+        // with the same topic, which may still be mid-removal from a previous subscription.
+        let topic = "group-\(groupId.uuidString.lowercased())-\(UUID().uuidString.prefix(8))"
+        let channel = client.channel(topic)
         // `progress` has no group_id column, so we listen to the table and the store
         // filters by member id. Fine for a demo-sized group.
         let progressChanges = channel.postgresChange(AnyAction.self, schema: "public", table: "progress")
@@ -181,38 +230,121 @@ final class SupabaseService: GroupBackend {
             InsertAction.self, schema: "public", table: "comments",
             filter: .eq("group_id", value: groupId)
         )
+        // Translations patched in after posting (GroupStore retries a failed translation).
+        let commentUpdates = channel.postgresChange(
+            UpdateAction.self, schema: "public", table: "comments",
+            filter: .eq("group_id", value: groupId)
+        )
+        // Postgres DELETE events can't be filtered, so this one is unfiltered; removing an
+        // unknown id is a no-op in the store. Replica identity is full (see migration).
+        let commentDeletes = channel.postgresChange(DeleteAction.self, schema: "public", table: "comments")
         let decoder = BridgeJSON.decoder
+        let grace = Self.rejoinGrace
 
+        struct ProgressKey: Decodable {
+            let member_id: UUID
+            let plan_id: String? // absent before the multi-plan migration
+            let day: Int
+        }
+        struct CommentKey: Decodable { let id: UUID }
+
+        let client = self.client
         let task = Task {
             do {
                 try await channel.subscribeWithError()
             } catch {
                 print("[BridgeWord] Realtime subscribe failed: \(error)")
+                await client.removeChannel(channel)
+                if !Task.isCancelled { onFailure() }
                 return
             }
+            guard !Task.isCancelled else { return }
+            onSubscribed()
+
+            // Yields once the channel has been down for `grace` without the SDK rejoining it.
+            let (channelLost, reportLost) = AsyncStream<Void>.makeStream()
             await withTaskGroup(of: Void.self) { group in
                 group.addTask {
-                    for await change in progressChanges {
-                        let row: MemberProgress?
-                        switch change {
-                        case .insert(let action): row = try? action.decodeRecord(as: MemberProgress.self, decoder: decoder)
-                        case .update(let action): row = try? action.decodeRecord(as: MemberProgress.self, decoder: decoder)
-                        case .delete: row = nil
+                    // After a network drop the SDK reconnects the socket and rejoins by itself
+                    // (subscribed → unsubscribed → subscribing → subscribed). A channel the server
+                    // closed, or one whose rejoin keeps failing, stays down for good.
+                    var isDown = false
+                    var giveUp: Task<Void, Never>?
+                    defer { giveUp?.cancel() }
+                    for await status in channel.statusChange {
+                        switch status {
+                        case .subscribed:
+                            giveUp?.cancel()
+                            giveUp = nil
+                            if isDown {
+                                isDown = false
+                                onSubscribed() // rejoined; changes made while it was down were missed
+                            }
+                        case .unsubscribed, .subscribing:
+                            if !isDown {
+                                isDown = true
+                                giveUp = Task {
+                                    try? await Task.sleep(for: grace)
+                                    if !Task.isCancelled { reportLost.yield() }
+                                }
+                            }
+                        case .unsubscribing:
+                            break
                         }
-                        if let row { onProgress(row) }
+                    }
+                }
+                group.addTask {
+                    for await change in progressChanges {
+                        switch change {
+                        case .insert(let action):
+                            if let row = try? action.decodeRecord(as: MemberProgress.self, decoder: decoder) {
+                                onEvent(.progress(row))
+                            }
+                        case .update(let action):
+                            if let row = try? action.decodeRecord(as: MemberProgress.self, decoder: decoder) {
+                                onEvent(.progress(row))
+                            }
+                        case .delete(let action):
+                            if let key = try? action.decodeOldRecord(as: ProgressKey.self, decoder: decoder) {
+                                onEvent(.progressDeleted(memberId: key.member_id,
+                                                         planId: key.plan_id ?? SeedPlanData.canonicalPlanId,
+                                                         day: key.day))
+                            }
+                        }
                     }
                 }
                 group.addTask {
                     for await insert in commentInserts {
                         if let comment = try? insert.decodeRecord(as: GroupComment.self, decoder: decoder) {
-                            onComment(comment)
+                            onEvent(.comment(comment))
                         }
                     }
                 }
+                group.addTask {
+                    for await update in commentUpdates {
+                        if let comment = try? update.decodeRecord(as: GroupComment.self, decoder: decoder) {
+                            onEvent(.comment(comment))
+                        }
+                    }
+                }
+                group.addTask {
+                    for await delete in commentDeletes {
+                        if let key = try? delete.decodeOldRecord(as: CommentKey.self, decoder: decoder) {
+                            onEvent(.commentDeleted(id: key.id))
+                        }
+                    }
+                }
+                // Runs until the channel is lost, or until the subscription is cancelled, which
+                // also ends every loop above (AsyncStream iteration stops on task cancellation).
+                for await _ in channelLost { break }
+                group.cancelAll()
             }
+            guard !Task.isCancelled else { return }
+            print("[BridgeWord] Realtime channel stayed down; dropping it.")
+            await client.removeChannel(channel)
+            onFailure()
         }
 
-        let client = self.client
         return GroupSubscription {
             task.cancel()
             Task { await client.removeChannel(channel) }
@@ -249,7 +381,20 @@ final class LocalDemoBackend: GroupBackend, @unchecked Sendable {
     }
 
     func insertComment(_ comment: GroupComment) async throws {
-        lock.withLock { comments.append(comment) }
+        lock.withLock {
+            if let index = comments.firstIndex(where: { $0.id == comment.id }) {
+                comments[index] = comment
+            } else {
+                comments.append(comment)
+            }
+        }
+    }
+
+    func updateCommentTranslations(id: UUID, translations: [String: String]) async throws {
+        lock.withLock {
+            guard let index = comments.firstIndex(where: { $0.id == id }) else { return }
+            comments[index].translations = translations
+        }
     }
 
     func translate(text: String, sourceLang: AppLang, targetLangs: [AppLang]) async throws -> [String: String] {
@@ -258,9 +403,10 @@ final class LocalDemoBackend: GroupBackend, @unchecked Sendable {
 
     func subscribeToGroup(
         groupId: UUID,
-        onProgress: @escaping @Sendable (MemberProgress) -> Void,
-        onComment: @escaping @Sendable (GroupComment) -> Void
+        onEvent: @escaping @Sendable (GroupEvent) -> Void,
+        onSubscribed: @escaping @Sendable () -> Void,
+        onFailure: @escaping @Sendable () -> Void
     ) -> GroupSubscription {
-        GroupSubscription {}
+        GroupSubscription {} // Single device: nothing to stream.
     }
 }
