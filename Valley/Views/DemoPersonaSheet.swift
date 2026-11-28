@@ -7,10 +7,6 @@ struct DemoPersonaSheet: View {
     @Environment(LanguageProfileStore.self) private var languageStore
     @Environment(\.dismiss) private var dismiss
 
-    /// Used by the SDK sample "Navigate" screen to jump the Read tab.
-    let readerNavigation: BibleReaderNavigation
-    let onNavigateReader: () -> Void
-
     var body: some View {
         NavigationStack {
             List {
@@ -42,12 +38,6 @@ struct DemoPersonaSheet: View {
                 Section("SDK samples") {
                     NavigationLink("Bible card (smoke test)") { CardView() }
                     NavigationLink("Verse of the Day") { VotdContainerView() }
-                    NavigationLink("Navigate reader") {
-                        NavigateView(navigation: readerNavigation) {
-                            dismiss()
-                            onNavigateReader()
-                        }
-                    }
                     NavigationLink("YouVersion sign-in") { ProfileView() }
                 }
             }

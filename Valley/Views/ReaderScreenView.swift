@@ -44,7 +44,9 @@ struct ReaderScreenView: View {
     private var peekLanguage: AppLang? {
         guard profile.isMultilingual,
               let heart = profile.heart,
-              BibleService.hasNativeVersion(for: heart) else { return nil }
+              BibleService.hasNativeVersion(for: heart),
+              // e.g. primary Malay (falls back to BSB) + heart English: same text twice, so no Peek.
+              BibleService.versionId(for: heart) != BibleService.versionId(for: profile.primary) else { return nil }
         return heart
     }
 

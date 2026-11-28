@@ -3,16 +3,13 @@ import YouVersionPlatform
 
 /// Main navigation. Plan / Read / Settings.
 ///
-/// Integration points (E3): swap the placeholders below for
-/// - `PlanDayView` (Kynaston) in the Plan tab
-/// - `ReaderScreenView` (Jiawei) in the Read tab
+/// Integration point (E3): swap `PlanTabPlaceholder` for Kynaston's `PlanDayView`.
 struct RootTabView: View {
     enum Tab: Hashable { case plan, read, settings }
 
     @Environment(LanguageProfileStore.self) private var languageStore
 
     @State private var selectedTab: Tab = .plan
-    @State private var readerNavigation = BibleReaderNavigation()
     @State private var showDemoSwitcher = false
 
     var body: some View {
@@ -24,8 +21,7 @@ struct RootTabView: View {
             .tag(Tab.plan)
 
             NavigationStack {
-                BibleReaderView.restoringLastPassage(readerNavigation: readerNavigation)
-                    .usingNavigationStack(.justForReader)
+                ReaderScreenView(initialRef: .demoPassage)
             }
             .tabItem { Label("Read", systemImage: "book.closed.fill") }
             .tag(Tab.read)
@@ -36,9 +32,7 @@ struct RootTabView: View {
         }
         .onShake { showDemoSwitcher = true }
         .sheet(isPresented: $showDemoSwitcher) {
-            DemoPersonaSheet(readerNavigation: readerNavigation) {
-                selectedTab = .read
-            }
+            DemoPersonaSheet()
         }
         .fullScreenCover(isPresented: Binding(
             get: { !languageStore.hasCompletedOnboarding },
@@ -59,10 +53,19 @@ private struct PlanTabPlaceholder: View {
         List {
             Section("Today") {
                 BibleCardView(
-                    reference: BibleReference(versionId: 3034, bookId: "ROM", chapter: 8, verseStart: 28, verseEnd: 30),
+                    reference: BibleService.bibleReference(
+                        PassageRef(bookId: "ROM", chapter: 8, verseStart: 28, verseEnd: 30),
+                        lang: profile.primary
+                    ),
                     fontSize: 17
                 )
+                // Rebuild when the reading language changes (persona switch).
+                .id(profile.primary)
                 .listRowInsets(EdgeInsets())
+
+                NavigationLink("Read full chapter") {
+                    ReaderScreenView(initialRef: .demoPassage)
+                }
             }
             Section("Signed in as") {
                 LabeledContent("Member", value: languageStore.currentPersona?.name ?? "Custom")
@@ -74,6 +77,11 @@ private struct PlanTabPlaceholder: View {
         }
         .navigationTitle("I Have a New Name")
     }
+}
+
+extension PassageRef {
+    /// Romans 8:28, the demo passage for Day 1 of "I Have a New Name".
+    static let demoPassage = PassageRef(bookId: "ROM", chapter: 8, verse: 28)
 }
 
 #Preview {
