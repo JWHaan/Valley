@@ -1,17 +1,28 @@
 # Valley
 
-iOS app built on the [YouVersion Platform SDK for Swift](https://github.com/youversion/platform-sdk-swift) (Apache-2.0).
+**Watch the demo: [youtu.be/yOhnSBFlQps](https://youtu.be/yOhnSBFlQps)**
 
-## Requirements
+[![Valley demo video](https://img.youtube.com/vi/yOhnSBFlQps/hqdefault.jpg)](https://youtu.be/yOhnSBFlQps)
 
-- **Xcode 27+** with the iOS 27 simulator runtime installed
-- A **YouVersion Platform app key** — register at [platform.youversion.com](https://platform.youversion.com/) or get the shared Valley key from the team (check the team vault / ask in chat)
+Valley is the iOS app we built for the YouVersion BridgeWord hackathon. A lot of families and church
+groups here read the Bible in different languages. Grandma reads in Chinese, the kids read in
+English, and when everyone tries to go through a plan together, someone gets left out. Valley lets a
+group read the same plan, each person in their own language, and still talk about it together.
+Reflections get translated for everyone, so Ah Ma can write in Chinese and Sarah reads it in English.
 
-> **Xcode 27 note:** Apple replaced `Simulator.app` with **Device Hub**. It opens
-> automatically when you run from Xcode, or focus a booted device manually with
+It's built on the [YouVersion Platform SDK for Swift](https://github.com/youversion/platform-sdk-swift) (Apache-2.0).
+
+## What you need
+
+- **Xcode 27+** with the iOS 27 simulator runtime
+- A **YouVersion Platform app key**. You can register at [platform.youversion.com](https://platform.youversion.com/),
+  or ask the team for the shared Valley key.
+
+> Heads up on Xcode 27: Apple replaced `Simulator.app` with **Device Hub**. It opens on its own
+> when you run from Xcode. If you need to focus a booted device yourself, use
 > `open "devices://device/open?id=<UDID>"`.
 
-## Setup (one time, ~2 minutes)
+## Getting it running (about 2 minutes)
 
 1. Clone the repo:
 
@@ -20,98 +31,96 @@ iOS app built on the [YouVersion Platform SDK for Swift](https://github.com/youv
    cd Valley
    ```
 
-2. Create your local app-key file (it is gitignored — never commit a real key):
+2. Make your local app-key file. It's gitignored, so please never commit a real key:
 
    ```bash
    cp AppKey.sample.swift Valley/AppKey.swift
    ```
 
 3. Open `Valley/AppKey.swift` and fill in:
-   - `key`: the YouVersion app key (replaces `PASTE_YOUR_APP_KEY_HERE`)
+   - `key`: the YouVersion app key (replace `PASTE_YOUR_APP_KEY_HERE`)
    - `supabaseURL` / `supabaseAnonKey`: the team Supabase project (anon key only, ask Kynaston)
 
-   Already had an `AppKey.swift` from before? Re-copy the sample. Older copies are
-   missing the Supabase fields and fail with `type 'ValleyAppKey' has no member 'supabaseURL'`.
+   If you have an older `AppKey.swift`, copy the sample again. Old copies don't have the Supabase
+   fields and you'll get `type 'ValleyAppKey' has no member 'supabaseURL'`.
 
-4. Open `Valley.xcodeproj` in Xcode. The first open resolves the Swift packages
-   automatically (`platform-sdk-swift` 5.7.x and `supabase-swift` 2.x, pinned in
-   `Package.resolved`).
+4. Open `Valley.xcodeproj`. Xcode pulls the Swift packages the first time (`platform-sdk-swift`
+   5.7.x and `supabase-swift` 2.x, pinned in `Package.resolved`).
 
-5. Select the **Valley** scheme, pick any iOS simulator, press `Cmd+R`.
+5. Pick the **Valley** scheme and any iOS simulator, then hit `Cmd+R`.
 
-### Running on your own iPhone (free Apple ID, no paid account)
+If the build fails with `cannot find 'ValleyAppKey' in scope`, you skipped step 3.
+
+### On your own iPhone (free Apple ID works)
 
 1. Xcode → Settings → Accounts → `+` → sign in with your Apple ID.
 2. Select the **Valley** target → Signing & Capabilities → Team: *Your Name (Personal Team)*.
-   If Xcode complains the bundle ID is taken, change it to something unique like
-   `com.valley.app.<yourname>`. **Don't commit that change**: discard it in
-   `project.pbxproj` before you commit.
-3. Plug in the iPhone, trust the Mac, and enable Developer Mode
+   If Xcode says the bundle ID is taken, change it to something like `com.valley.app.<yourname>`.
+   Just don't commit that change. Discard it in `project.pbxproj` before you commit.
+3. Plug in the phone, trust the Mac, and turn on Developer Mode
    (Settings → Privacy & Security → Developer Mode, then reboot).
-4. Pick the iPhone as the run destination and press `Cmd+R`.
-5. First launch only: on the iPhone go to Settings → General → VPN & Device Management →
-   trust your developer profile. Builds stay installed for 7 days.
+4. Choose the iPhone as the run destination and hit `Cmd+R`.
+5. The first time only: on the phone, go to Settings → General → VPN & Device Management and trust
+   your developer profile. The build stays installed for 7 days.
 
-### Demo tools
+### Demo tricks
 
-- **Shake the phone** (or triple-tap *Version* in Settings) to open the hidden demo sheet:
-  switch between Sarah (EN only), Wei (EN + 中文) and Ah Ma (中文 only), replay onboarding,
-  or open the original SDK sample screens (the Bible card there is the app-key smoke test).
+- **Shake the phone** (or triple-tap *Version* in Settings) to open a hidden demo sheet. From there
+  you can switch between Sarah (English only), Wei (English + 中文) and Ah Ma (中文 only), replay
+  onboarding, or open the original SDK sample screens. The Bible card in there is a quick way to
+  check the app key works.
 - In the simulator, shake is Device → Shake (`Ctrl+Cmd+Z`).
 
-Building before step 3 fails with `cannot find 'ValleyAppKey' in scope` — that means
-you skipped the key file.
-
-## Project layout
+## How the project is laid out
 
 ```
 Valley.xcodeproj/      Xcode project (open this)
-Valley/                App source — folder-synced, drop files in and they build
-  ValleyApp.swift      App entry point, SDK configuration, injects LanguageProfileStore
-  AppKey.swift         (gitignored) app key + Supabase creds, create it per setup above
+Valley/                App source. Folder-synced, so new files just build
+  ValleyApp.swift      App entry point, SDK setup, injects LanguageProfileStore
+  AppKey.swift         (gitignored) app key + Supabase creds, see setup above
   Models/
     LanguageProfile.swift  AppLang, LanguageProfile, LanguageProfileStore (shared contract, Evan)
-    DemoPersona.swift      Seeded persona + group UUIDs (match these in Supabase seed SQL)
+    DemoPersona.swift      Seeded persona + group UUIDs (match these in the Supabase seed SQL)
   Views/
-    RootTabView.swift      Tab shell (target: Home / Bible / Plans / Discover / You), onboarding cover, demo sheet
+    RootTabView.swift      Tab shell (Home / Bible / Plans / Discover / You), onboarding cover, demo sheet
     OnboardingView.swift   "Which languages do you live in?"
     SettingsView.swift     App settings and the version row (triple-tap opens the demo sheet)
     DemoPersonaSheet.swift Hidden persona switcher + shake detection
     Reader/                Verse action sheet, other-language pane, study aid, Compare, side by side
     Home/, Discover/, Plans/, You/  Tab screens (You > Profile > Languages is where languages change)
-    Group/                 Community pieces: "Start a group" sheet, group prayers, progress strip, verse sheet
+    Group/                 Community: "Start a group" sheet, group prayers, progress strip, verse sheet
     Library/               Highlights, saves, notes, prayers, Listen, streak
     Debug/ProbeView.swift  On-device probes (DEBUG only), see scripts/experiments/README.md
   Services/, Data/       (Jiawei / Kynaston) BibleService, SupabaseService, seed plan data
-  NavigateView.swift   Examples: driving the reader programmatically
+  NavigateView.swift   Example of driving the reader from code
   Votd*.swift          Verse of the Day views
   CardView.swift       Bible text in a card layout
   ProfileView.swift    YouVersion sign-in flow
-  Localizable.xcstrings  SDK sample strings only; Valley's own UI strings are Swift *Strings enums (en, zh-Hans, ms, ta)
+  Localizable.xcstrings  SDK sample strings only. Valley's own UI strings live in Swift *Strings enums (en, zh-Hans, ms, ta)
   Assets.xcassets/     App icon (light, dark and tinted PNGs) and accent colour
-AppKey.sample.swift    Template for the key file — copy it into Valley/
+AppKey.sample.swift    Template for the key file, copy it into Valley/
 scripts/               make_app_icon.swift (draws the app icon), local-llm/ (translation tunnel), experiments/
 ```
 
-**App icon.** Dawn over a valley: a red sun (the accent, `#DB3C48`) half risen behind a far sage
-ridge, with a deep green ridge in front, on a cream sky (a dark sky in dark mode; grey on clear in
-tinted mode). It is drawn in code, so to change it edit `scripts/make_app_icon.swift` and run, from
-this folder:
+**The app icon** is a sunrise over a valley: a red sun (our accent, `#DB3C48`) half up behind a sage
+ridge, with a deep green ridge in front, on a cream sky. Dark mode gets a dark sky, and tinted mode
+is grey on clear. It's drawn in code, so if you want to change it, edit `scripts/make_app_icon.swift`
+and run this from the repo folder:
 
 ```bash
 swift scripts/make_app_icon.swift Valley/Assets.xcassets/AppIcon.appiconset
 ```
 
-It rewrites `ValleyIcon.png`, `ValleyIcon-dark.png` and `ValleyIcon-tinted.png` (1024 px each); the
-output is the same every run.
+That rewrites `ValleyIcon.png`, `ValleyIcon-dark.png` and `ValleyIcon-tinted.png` (1024 px each),
+and you get the same output every time.
 
-## Contributing upstream sample code
+## About the SDK sample code
 
-This project started from the SDK's `Examples/SampleApp` (Apache-2.0); see `NOTICE`.
-The SDK itself is a versioned remote package dependency — do not vendor or copy SDK
-sources into this repo; bump the package version instead.
+We started from the SDK's `Examples/SampleApp` (Apache-2.0), see `NOTICE`. The SDK itself comes in
+as a versioned remote package. Please don't copy SDK sources into this repo. Bump the package
+version instead.
 
-## Command-line build/test loop
+## Building from the command line
 
 ```bash
 xcodebuild -project Valley.xcodeproj -scheme Valley \
@@ -123,53 +132,54 @@ xcrun simctl install booted DerivedData/Build/Products/Debug-iphonesimulator/Val
 xcrun simctl launch booted com.valley.app
 ```
 
-## BridgeWord: Plans + Group (Kynaston, Lanes B + D)
+## Plans and groups (Kynaston, lanes B + D)
 
-The **Plan** tab runs a 7-day canonical plan ("I Have a New Name", en / 简体中文 / ms / தமிழ்)
-with live group check-ins and auto-translated reflections.
+The **Plan** tab runs a 7-day plan ("I Have a New Name", in en / 简体中文 / ms / தமிழ்) with live
+group check-ins and reflections that get translated automatically.
 
-It works **offline out of the box** (in-memory `LocalDemoBackend`, no translation). To go live:
+It works **offline straight away**, using an in-memory `LocalDemoBackend` with no translation. To
+go live:
 
 1. **Supabase project** → SQL Editor → run each file in `supabase/migrations/`, oldest first:
-   - `20261128000000_bridgeword.sql`: tables, open demo RLS, Realtime, seed group
-     "Tan Family Cell Group" + Sarah / Wei / Ah Ma
-   - `20261128120000_multi_plan.sql`: progress and comments kept per plan
+   - `20261128000000_bridgeword.sql`: tables, open demo RLS, Realtime, and the seed group
+     "Tan Family Cell Group" with Sarah / Wei / Ah Ma
+   - `20261128120000_multi_plan.sql`: progress and comments per plan
    - `20261128200000_personal_library.sql`: highlights, saved verses, notes and prayers
    - `20261129100000_groups_and_friends.sql`: one person in many groups, eight seeded friends
-     and a second group (see *Groups and friends* below)
+     and a second group (more in *Groups and friends* below)
 2. **Edge Function** (needs the Supabase CLI):
    ```bash
    supabase functions deploy translate --no-verify-jwt
    ```
-   `--no-verify-jwt` matters: the app calls with the publishable key, which isn't a JWT, so
-   with JWT verification on every call 401s. Deploying from the dashboard instead? Turn
-   **Verify JWT** off in the function's settings.
-3. **Translation model, open source, no API key.** Reflections are translated by Gemma 4
-   (open weights) running in [Ollama](https://github.com/ollama/ollama) on a team laptop. The
-   Edge Function reaches it through a free Cloudflare quick tunnel (no Cloudflare account needed).
-   On the laptop (Apple Silicon, 16 GB RAM is enough):
+   Don't skip `--no-verify-jwt`. The app calls with the publishable key, which isn't a JWT, so with
+   JWT checks on, every call comes back 401. If you deploy from the dashboard, turn **Verify JWT**
+   off in the function's settings.
+3. **The translation model is open source and needs no API key.** Reflections are translated by
+   Gemma 4 (open weights) running in [Ollama](https://github.com/ollama/ollama) on one of our laptops.
+   The Edge Function reaches it through a free Cloudflare quick tunnel, no Cloudflare account needed.
+   On the laptop (Apple Silicon, 16 GB RAM is plenty):
    ```bash
    brew install ollama cloudflared deno
    scripts/local-llm/start.sh
    ```
-   On the first run, the script creates a token in `~/.config/bridgeword/llm-token` and stops. Set
-   that token as the `LOCAL_LLM_TOKEN` secret (Dashboard → Edge Functions → Secrets, or
-   `supabase secrets set LOCAL_LLM_TOKEN=$(cat ~/.config/bridgeword/llm-token)`), then run the
-   script again. It downloads the model (~9 GB, once), starts Ollama, a token-checking proxy
-   (`scripts/local-llm/proxy.ts`) and the tunnel, then registers the tunnel URL with the function,
-   so a new tunnel URL never needs a dashboard edit. Keep it running, and the laptop awake and
-   online, for the demo. Seeded comments already carry their translations.
-   Optional hosted fallback: `supabase secrets set OPENAI_API_KEY=sk-...` (tried only if the
-   laptop model is down; `OPENAI_BASE_URL` points it at any OpenAI-compatible API).
-4. **Swift package**: already added to the project by Evan (`supabase-swift`, product Supabase).
-5. **Config**: put the project URL + publishable (anon) key in `Valley/AppKey.swift`
-   (`supabaseURL`, `supabaseAnonKey`; the file is gitignored). Never put a secret or
-   service-role key there.
+   The first run creates a token in `~/.config/bridgeword/llm-token` and stops. Set that token as the
+   `LOCAL_LLM_TOKEN` secret (Dashboard → Edge Functions → Secrets, or
+   `supabase secrets set LOCAL_LLM_TOKEN=$(cat ~/.config/bridgeword/llm-token)`), then run the script
+   again. It downloads the model (~9 GB, only once), starts Ollama, a token-checking proxy
+   (`scripts/local-llm/proxy.ts`) and the tunnel, then tells the function the tunnel URL. That way a
+   new tunnel URL never needs a dashboard edit. Keep it running, and keep the laptop awake and online,
+   during the demo. The seeded comments already have their translations.
+   There's an optional hosted fallback: `supabase secrets set OPENAI_API_KEY=sk-...`. It's only used
+   if the laptop model is down, and `OPENAI_BASE_URL` can point it at any OpenAI-compatible API.
+4. **Swift package**: I already added `supabase-swift` (product Supabase) to the project.
+5. **Config**: put the project URL and publishable (anon) key in `Valley/AppKey.swift`
+   (`supabaseURL`, `supabaseAnonKey`). The file is gitignored. Never put a secret or service-role
+   key there.
 
-Console prints `using LocalDemoBackend` while those are still placeholders.
+While those are still placeholders, the console prints `using LocalDemoBackend`.
 
-**Demo persona switcher:** Evan's `DemoPersonaSheet` (shake the phone, or triple-tap the version
-row in Settings). Seed UUIDs in the SQL match `DemoPersona.swift`.
+**Switching personas:** use the `DemoPersonaSheet` (shake the phone, or triple-tap the version row
+in Settings). The seed UUIDs in the SQL match `DemoPersona.swift`.
 
 | File | Owner | Notes |
 |---|---|---|
@@ -180,28 +190,29 @@ row in Settings). Seed UUIDs in the SQL match `DemoPersona.swift`.
 | `Views/DiscoverPlansView.swift`, `Data/PlanLibraryData.swift` | Kynaston | plans in every language (PR #10) |
 | `Views/Home/Home*Card.swift`, `HomeFlowLayout.swift` | Evan | the cards on Home → Today |
 
-### Multiple plans ("Meet Jesus", 30 days)
+### More than one plan ("Meet Jesus", 30 days)
 
-Plans → Find plans → Group plans lists the plans in `PlanCatalog` (`Data/MeetJesusPlanData.swift`).
-Tapping Start on another plan asks first, then switches the open group to it.
-"Meet Jesus" reuses the outline (day titles and scripture) of The Chosen's YouVersion plan
-[77730](https://www.bible.com/reading-plans/77730) with credit in-app. The devotionals are our own
-en / 简体中文 / ms / தமிழ் text; don't paste The Chosen's devotional text in (copyrighted).
-Progress and comments are per plan: on a live Supabase project, run
+Plans → Find plans → Group plans shows everything in `PlanCatalog` (`Data/MeetJesusPlanData.swift`).
+If you tap Start on a different plan, the app checks with you first, then switches the open group
+to it. "Meet Jesus" borrows the outline (day titles and scripture) from The Chosen's YouVersion plan
+[77730](https://www.bible.com/reading-plans/77730), credited in the app. The devotionals are our own
+writing in en / 简体中文 / ms / தமிழ். Please don't paste The Chosen's devotional text in, it's
+copyrighted. Progress and comments are kept per plan, so on a live Supabase project run
 `supabase/migrations/20261128120000_multi_plan.sql` after the base migration.
 
-### Groups and friends (start a group, read a plan together)
+### Groups and friends
 
-Anyone can start a group. On Home → Community, the group name at the top is a menu. It lists your
-groups with a head count, and **New group** opens `NewGroupSheet` (`Views/Group/`): name the group,
-pick the plan to read together ("I Have a New Name", 7 days, or "Meet Jesus", 30 days) and invite
-friends. The new group opens straight away. Each group keeps its own plan, so switching groups
-opens that group's plan at today's day (every group shares the demo start date in `GroupRhythm`).
+Anyone can start a group. On Home → Community, tap the group name at the top to get a menu of your
+groups with how many people are in each. **New group** opens `NewGroupSheet` (`Views/Group/`), where
+you name the group, choose a plan to read together ("I Have a New Name", 7 days, or "Meet Jesus",
+30 days) and invite friends. The new group opens right away. Every group has its own plan, so
+switching groups takes you to that group's plan on today's day (all groups share the demo start
+date in `GroupRhythm`).
 
-Under the name, the header shows the head count and a flag for each country in the group
-("5 people · 🇸🇬 🇲🇾 🇮🇳 🇵🇭"). VoiceOver reads the country names instead of the flags. When the
-members read in more than one language, the header lists those languages too. Everyone reads in
-their own language, and reflections are translated for the whole group.
+Under the name you'll see how many people are in the group and a flag for each country
+("5 people · 🇸🇬 🇲🇾 🇮🇳 🇵🇭"). VoiceOver reads out the country names instead of the flags. If the
+group reads in more than one language, those are listed too. Everyone reads in their own language,
+and reflections get translated for the whole group.
 
 The friends you can invite are seeded, from seven countries:
 
@@ -216,79 +227,83 @@ The friends you can invite are seeded, from seven countries:
 | Hannah | Australia | English |
 | Nurul | Brunei | Bahasa Melayu + English |
 
-The Tan family (Sarah, Wei, Ah Ma) are in Singapore.
+The Tan family (Sarah, Wei and Ah Ma) live in Singapore.
 
-On a live project, `20261129100000_groups_and_friends.sql` does the following:
+On a live project, `20261129100000_groups_and_friends.sql`:
 - moves membership into `group_members`, so one person can be in many groups (`members.group_id`
-  stays as the first group, for older builds)
+  stays as their first group, for older builds)
 - adds `members.country` and `groups.created_by`
 - reads each group's people through the `group_roster` view
 - seeds a second group, "Friends Across Borders" ("Meet Jesus"; Wei, Sarah, Aisyah, Priya and
   Joshua), so the switcher has somewhere to go
 
-Offline (`LocalDemoBackend`) you start with the Tan family group only. Groups you start offline
-last until the app quits.
+Offline (`LocalDemoBackend`), you start with just the Tan family group, and any group you start
+only lasts until you quit the app.
 
 ### Home, Plans and You
 
-- **Home → Today** shows the open group under today's reading:
-  - **Reading together**: who has read today, with a check per person.
+- **Home → Today** shows your open group under today's reading:
+  - **Reading together**: who's read today, with a check next to each person.
   - **Latest reflection**: the newest one, in your language, translated the same way as in Community.
-  - **This week**: seven plan days, with a check on each day you finished. Missed days are left blank.
-  Tapping either of the first two opens Community.
-- **Plans** puts the open group's plan on top, with a progress bar and a Continue button. Below it,
-  **Also reading** lists your other groups, and a **Start a group** card opens `NewGroupSheet`.
-- **You → Profile → Your groups** lists your groups. Tapping one opens it in Community, and
-  **New group** starts another.
+  - **This week**: the seven plan days, with a check on each day you finished. Missed days stay blank.
+  Tapping either of the first two takes you to Community.
+- **Plans** puts your open group's plan at the top, with a progress bar and a Continue button.
+  Underneath, **Also reading** lists your other groups, and a **Start a group** card opens
+  `NewGroupSheet`.
+- **You → Profile → Your groups** lists your groups. Tap one to open it in Community, or tap
+  **New group** to start another.
 
 ### Plans in every language (Kynaston, PR #10)
 
-In YouVersion, readers only see plans published in their own language. In Plans → Find plans,
-language chips (My languages, All languages, then each language) let anyone browse plans written
-in any language. A plan written in another language opens a preview first. A switch flips the
-title, description and Day 1 between the original and the translation, and **Read in …** opens
-the whole plan translated (`TranslatedPlanView`). The library (`Data/PlanLibraryData.swift`)
-adds four 3-day plans, each written in one language only (English, 简体中文, Bahasa Melayu,
-தமிழ்). They were written for this demo, so the Chinese, Malay and Tamil still need a native
-speaker's review. Apple's on-device translator has no Tamil, so a Tamil plan translates only
-while the `translate` function's laptop model is up.
+In YouVersion, you only see plans published in your own language. In Valley's Plans → Find plans,
+language chips (My languages, All languages, then each language) let you browse plans written in
+any language. A plan in another language opens a preview first, with a switch that flips the title,
+description and Day 1 between the original and the translation. **Read in …** opens the whole plan
+translated (`TranslatedPlanView`). The library (`Data/PlanLibraryData.swift`) adds four 3-day plans,
+each written in just one language (English, 简体中文, Bahasa Melayu, தமிழ்). We wrote them for this
+demo, so the Chinese, Malay and Tamil still need checking by a native speaker. Apple's on-device
+translator doesn't do Tamil, so a Tamil plan only translates while the laptop model behind the
+`translate` function is up.
 
-### Plan overview + step-by-step reader (`Valley/PlanReader/`)
+### Plan overview and step-by-step reader (`Valley/PlanReader/`)
 
-Tap the plan title on the Plan tab. `PlanDetailView` (hero, progress, Start/Read Today, day list) →
-`DailyReaderView` (Devotional → each Scripture passage → Talk It Over, floating Prev / Complete / Next bar).
-The "Read this plan in" button at the top right (`PlanTranslateMenu`) lists every language the day can be read in,
-marked Original or Translated, and switches the whole day, with Scripture from the licensed version where there is one.
-It appears for readers with two languages in their profile, or on a plan not written in the reader's language, and the
-choice is remembered per member across relaunches. A machine-translated day says "Translated by machine from … · View original".
-Finishing a day checks you in for the group. Schema: `ReadingPlanModels.swift` (all text is `LocalizedText`
-keyed by BCP-47 tag; scripture is references only, with verse text fetched live via the SDK). Rich Days 1–3
-content lives in `meet-jesus-days-1-3.json`; other days are adapted from `PlanCatalog`.
+Tap the plan title on the Plan tab. `PlanDetailView` (hero, progress, Start/Read Today, day list)
+leads to `DailyReaderView` (Devotional → each Scripture passage → Talk It Over, with a floating
+Prev / Complete / Next bar). The "Read this plan in" button at the top right (`PlanTranslateMenu`)
+lists every language you can read that day in, marked Original or Translated, and switches the
+whole day. Scripture comes from a licensed version wherever one exists. The button shows up if
+you have two languages in your profile, or if the plan isn't written in your language, and the app
+remembers your choice for each member across relaunches. A machine-translated day says
+"Translated by machine from … · View original". Finishing a day checks you in for the group.
+The schema is in `ReadingPlanModels.swift`: all text is `LocalizedText` keyed by BCP-47 tag, and
+scripture is stored as references only, with the verse text fetched live through the SDK. The full
+Days 1–3 content is in `meet-jesus-days-1-3.json`, and the other days are adapted from `PlanCatalog`.
 
-## Evidence and limits
+## What's real and what isn't
 
-Written for judges and teammates. Sarah, Wei and Ah Ma are illustrative personas, not research participants.
+Sarah, Wei and Ah Ma are made-up personas, not people we interviewed. If you're judging or joining
+the team, these are worth a read:
 
 - [docs/PITCH.md](docs/PITCH.md): the 3-minute two-phone demo script, six slides, the backup plan and the rubric map
 - [docs/DESIGN_RATIONALE.md](docs/DESIGN_RATIONALE.md): same shell, four seams; licensed first; the labelled study aid; design and motion; elders and accessibility; the shared plan; what we cut and why
-- [docs/EXPERIMENT.md](docs/EXPERIMENT.md): the question, hypotheses H1–H7 with thresholds set in advance, method, and what to validate next
-- [docs/EVIDENCE.md](docs/EVIDENCE.md): probe results with N, device, network and date; what is simulated; limits; the venue feedback log
+- [docs/EXPERIMENT.md](docs/EXPERIMENT.md): the question, hypotheses H1–H7 with thresholds we set beforehand, the method, and what to test next
+- [docs/EVIDENCE.md](docs/EVIDENCE.md): probe results with N, device, network and date; what's simulated; limits; the venue feedback log
 
-Task T1 has run once, as an overnight rehearsal (demo iPhone 15 on 5G and the laptop on home Wi-Fi, 29 Nov 2026
-around 07:26 SGT). Its numbers are rehearsal numbers, not venue numbers, and T1 must be re-run on the venue network
-before the pitch. The raw output (`Documents/probes-*.json` on the phone, `scripts/experiments/out/*.csv` on the laptop)
-is pasted in the EVIDENCE appendix. Anything that did not run reads "not measured". How to run the probes:
-`scripts/experiments/README.md`.
+We've run task T1 once, as an overnight rehearsal (demo iPhone 15 on 5G, laptop on home Wi-Fi,
+29 Nov 2026 around 07:26 SGT). Those are rehearsal numbers, not venue numbers, so T1 needs another
+run on the venue network before the pitch. The raw output (`Documents/probes-*.json` on the phone,
+`scripts/experiments/out/*.csv` on the laptop) is pasted in the EVIDENCE appendix. Anything we didn't
+run says "not measured". To run the probes yourself, see `scripts/experiments/README.md`.
 
-In short, what is simulated or limited:
+To be upfront about what's simulated or limited:
 - the personas, the eight friends and the first two groups are seeded
-- there are no accounts, so an invited friend joins a new group straight away; there is no invite to accept
+- there are no accounts, so an invited friend joins the new group straight away, with no invite to accept
 - the database rules, including the personal-library tables, are an open demo policy
-- translation runs on a laptop-hosted model reached over a tunnel through the `translate` Edge Function
-- reflections that quote Scripture are machine-translated like any other reflection
-- there is no licensed Malay Bible (BSB fallback, with a notice)
-- the Malay and Tamil strings are unreviewed
-- Listen uses the device voice, not a recorded Bible
+- translation runs on a model hosted on a laptop, reached over a tunnel through the `translate` Edge Function
+- reflections that quote Scripture get machine-translated like any other reflection
+- there's no licensed Malay Bible yet (we fall back to the BSB and show a notice)
+- the Malay and Tamil strings haven't been reviewed
+- Listen uses the device's voice, not a recorded Bible
 
 Never put keys, the Supabase project URL or the tunnel host in these docs. Write the tunnel as
 `https://<tunnel>.trycloudflare.com`.
