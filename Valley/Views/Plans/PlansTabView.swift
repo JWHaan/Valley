@@ -16,6 +16,8 @@ struct PlansTabView: View {
 
     /// The plan the reader tapped Start on, waiting for confirmation.
     @State private var pendingPlanId: String?
+    /// A plan opened from "Plans in every language" (DiscoverPlansView).
+    @State private var discoverOpenId: String?
 
     init() {}
 
@@ -44,6 +46,12 @@ struct PlansTabView: View {
         .navigationBarTitleDisplayMode(.large)
         .navigationDestination(for: PlansRoute.self) { route in
             destination(for: route)
+        }
+        // Plans in every language (Kynaston): opens translated when not in the reader's language.
+        .navigationDestination(item: $discoverOpenId) { id in
+            if let entry = PlanLibrary.all.first(where: { $0.id == id }) {
+                TranslatedPlanView(plan: entry.plan)
+            }
         }
         .confirmationDialog(
             PlansTabStrings.t(.switchConfirm, lang),
@@ -187,6 +195,9 @@ struct PlansTabView: View {
 
     private var findPlans: some View {
         VStack(alignment: .leading, spacing: 0) {
+            // Plans in every language, with a language filter (Kynaston).
+            DiscoverPlansView(openPlanId: $discoverOpenId)
+
             Text(PlansTabStrings.t(.groupPlans, lang))
                 .font(.title2.bold())
                 .foregroundStyle(ValleyTheme.ink)
