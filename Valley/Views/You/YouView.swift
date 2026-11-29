@@ -16,6 +16,7 @@ struct YouView: View {
     /// How long the group's first load has been pending (drives the loading, slow and failed states).
     @State private var groupWait: GroupWait = .waiting
     @State private var groupRetryToken = 0
+    @State private var showNewGroup = false
 
     init() {}
 
@@ -85,6 +86,8 @@ struct YouView: View {
         .task(id: groupRetryToken) {
             await trackGroupWait()
         }
+        .sheet(isPresented: $showNewGroup) { NewGroupSheet() }
+        .onChange(of: router.dismissTransientSheets) { _, _ in showNewGroup = false }
     }
 
     // MARK: Header
@@ -107,15 +110,17 @@ struct YouView: View {
         return profile.primary.displayName + " · " + heart.displayName
     }
 
+    /// The avatar leads, so nothing big sits under the Settings button when the page scrolls
+    /// beneath the bar.
     private var header: some View {
         let layout = dynamicTypeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 16))
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
             : AnyLayout(HStackLayout(alignment: .center, spacing: 16))
 
         return layout {
-            if dynamicTypeSize.isAccessibilitySize { avatar }
+            avatar
 
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: 4) {
                 Text(displayName)
                     .font(.largeTitle.bold())
                     .foregroundStyle(ValleyTheme.ink)
@@ -126,30 +131,46 @@ struct YouView: View {
                     .font(.callout)
                     .foregroundStyle(ValleyTheme.metaText)
 
-                if !group.members.isEmpty {
-                    groupLine
+                if let groupLineText {
+                    groupLine(groupLineText)
+                        .transition(.valleyReveal)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-
-            if !dynamicTypeSize.isAccessibilitySize { avatar }
+            .valleyAnimation(value: groupLineText)
         }
     }
 
-    private var groupLine: some View {
+    /// "Reading in 2 groups" once the reader is in more than one; else the one group by name;
+    /// else, while names are still loading, the open group's size. Nil until anything is known.
+    private var groupLineText: String? {
+        let count = group.groups.count
+        if count >= 2 { return YouStrings.t(.groupsCount, lang, count) }
+        let name = group.groupName.isEmpty ? (group.groups.first?.name ?? "") : group.groupName
+        if !name.isEmpty { return YouStrings.t(.groupNamed, lang, name) }
+        if !group.members.isEmpty { return YouStrings.t(.groupLine, lang, group.members.count) }
+        return nil
+    }
+
+    private func groupLine(_ text: String) -> some View {
         Button {
-            router.homePath = NavigationPath()
-            router.homeSegment = .community
-            router.tab = .home
+            openCommunity()
         } label: {
-            Label(YouStrings.t(.groupLine, lang, group.members.count), systemImage: "person.3")
+            Label(text, systemImage: "person.3")
                 .font(.callout)
                 .foregroundStyle(ValleyTheme.ink)
+                .multilineTextAlignment(.leading)
                 .frame(minHeight: 44, alignment: .leading)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityHint(YouStrings.t(.openCommunityHint, lang))
+    }
+
+    private func openCommunity() {
+        router.homePath = NavigationPath()
+        router.homeSegment = .community
+        router.tab = .home
     }
 
     private var avatar: some View {
@@ -170,7 +191,7 @@ struct YouView: View {
                         .foregroundStyle(ValleyTheme.accent)
                 }
             }
-            .frame(width: 80, height: 80)
+            .frame(width: 72, height: 72)
             .accessibilityHidden(true)
     }
 
@@ -301,29 +322,101 @@ struct YouView: View {
     // MARK: Profile
 
     private func profile(showDemoSwitcher: Binding<Bool>) -> some View {
-        VStack(spacing: 0) {
-            NavigationLink {
-                LanguageProfileForm()
-            } label: {
-                ProfileRow(title: YouStrings.t(.languagesRow, lang),
-                           value: profileLine,
-                           systemImage: "character.bubble")
-            }
-            .buttonStyle(.plain)
+        VStack(alignment: .leading, spacing: ValleyTheme.Space.l) {
+            VStack(spacing: 0) {
+                NavigationLink {
+                    LanguageProfileForm()
+                } label: {
+                    ProfileRow(title: YouStrings.t(.languagesRow, lang),
+                               value: profileLine,
+                               systemImage: "character.bubble")
+                }
+                .buttonStyle(.plain)
 
-            Divider()
-                .padding(.leading, 56)
+                Divider()
+                    .padding(.leading, 56)
 
-            NavigationLink {
-                SettingsView(showDemoSwitcher: showDemoSwitcher)
-            } label: {
-                ProfileRow(title: YouStrings.t(.settings, lang),
-                           value: nil,
-                           systemImage: "gearshape")
+                NavigationLink {
+                    SettingsView(showDemoSwitcher: showDemoSwitcher)
+                } label: {
+                    ProfileRow(title: YouStrings.t(.settings, lang),
+                               value: nil,
+                               systemImage: "gearshape")
+                }
+                .buttonStyle(.plain)
             }
-            .buttonStyle(.plain)
+            .valleyCard()
+
+            groupsSection
         }
-        .valleyCard()
+    }
+
+    // MARK: Groups (Profile)
+
+    /// The reader's groups; just the open one (by its known name) while the list loads.
+    private var profileGroups: [GroupSummary] {
+        if !group.groups.isEmpty { return group.groups }
+        guard !group.groupName.isEmpty else { return [] }
+        return [GroupSummary(id: group.groupId, name: group.groupName, canonicalPlanId: group.plan.id,
+                             createdBy: nil, memberCount: group.members.count)]
+    }
+
+    /// The open group's live roster, else the count from the group list; nil when unknown.
+    private func headCount(_ summary: GroupSummary) -> Int? {
+        let count = summary.id == group.groupId && !group.members.isEmpty ? group.members.count : summary.memberCount
+        return count > 0 ? count : nil
+    }
+
+    /// "Meet Jesus · 4 people": only the parts that are known.
+    private func groupDetail(_ summary: GroupSummary) -> String {
+        let planId = summary.id == group.groupId ? group.plan.id : summary.canonicalPlanId
+        var parts: [String] = []
+        if let plan = PlanCatalog.all.first(where: { $0.id == planId }) { parts.append(plan.title(for: lang)) }
+        if let people = headCount(summary) { parts.append(GroupStrings.t(.peopleCount, lang, people)) }
+        return parts.joined(separator: " · ")
+    }
+
+    private var groupsSection: some View {
+        VStack(alignment: .leading, spacing: ValleyTheme.Space.xs) {
+            Text(GroupStrings.t(.yourGroups, lang))
+                .font(.title3.bold())
+                .foregroundStyle(ValleyTheme.ink)
+                .accessibilityAddTraits(.isHeader)
+
+            VStack(spacing: 0) {
+                ForEach(profileGroups) { summary in
+                    let isOpen = summary.id == group.groupId
+                    Button {
+                        if !isOpen { Task { await group.openGroup(summary.id) } }
+                        openCommunity()
+                    } label: {
+                        YouGroupRow(name: summary.name,
+                                    detail: groupDetail(summary),
+                                    planId: isOpen ? group.plan.id : summary.canonicalPlanId,
+                                    isOpen: isOpen)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityHint(YouStrings.t(.openCommunityHint, lang))
+                    .accessibilityIdentifier("you.group.\(summary.id.uuidString)")
+
+                    Divider()
+                        .padding(.leading, 64)
+                }
+
+                Button {
+                    showNewGroup = true
+                } label: {
+                    ProfileRow(title: GroupStrings.t(.newGroup, lang),
+                               value: nil,
+                               systemImage: "plus",
+                               showsChevron: false)
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("you.newGroup")
+            }
+            .valleyCard()
+        }
+        .valleyAnimation(value: profileGroups.map(\.id))
     }
 }
 
@@ -488,11 +581,57 @@ private struct StatCard: View {
     }
 }
 
+/// One group in Profile > Your groups: its plan's art, name, plan and size. The open group has a
+/// checkmark; the others a chevron.
+private struct YouGroupRow: View {
+    let name: String
+    let detail: String
+    let planId: String
+    let isOpen: Bool
+
+    @ScaledMetric(relativeTo: .body) private var thumb: CGFloat = 36
+
+    var body: some View {
+        HStack(spacing: 12) {
+            DiscoverPlanArtwork(planId: planId, style: .thumbnail)
+                .frame(width: thumb, height: thumb)
+                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(name)
+                    .font(.body)
+                    .foregroundStyle(ValleyTheme.ink)
+                    .multilineTextAlignment(.leading)
+                if !detail.isEmpty {
+                    Text(detail)
+                        .font(.footnote)
+                        .foregroundStyle(ValleyTheme.metaText)
+                        .multilineTextAlignment(.leading)
+                }
+            }
+
+            Spacer(minLength: 12)
+
+            Image(systemName: isOpen ? "checkmark" : "chevron.right")
+                .font(isOpen ? .body.weight(.semibold) : .footnote.weight(.semibold))
+                .foregroundStyle(isOpen ? AnyShapeStyle(ValleyTheme.accentText) : AnyShapeStyle(.tertiary))
+                .accessibilityHidden(true)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 8)
+        .frame(minHeight: 56)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(isOpen ? [.isSelected, .isButton] : .isButton)
+    }
+}
+
 /// One row of the Profile card: icon, title, optional value, chevron.
 private struct ProfileRow: View {
     let title: String
     let value: String?
     let systemImage: String
+    var showsChevron = true
 
     var body: some View {
         HStack(spacing: 12) {
@@ -513,10 +652,12 @@ private struct ProfileRow: View {
                     .minimumScaleFactor(0.8)
                     .layoutPriority(1)
             }
-            Image(systemName: "chevron.right")
-                .font(.footnote.weight(.semibold))
-                .foregroundStyle(.tertiary)
-                .accessibilityHidden(true)
+            if showsChevron {
+                Image(systemName: "chevron.right")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.tertiary)
+                    .accessibilityHidden(true)
+            }
         }
         .padding(.horizontal, 16)
         .frame(minHeight: 52)

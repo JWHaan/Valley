@@ -11,6 +11,7 @@ enum PlansTabStrings {
         case daysLangs, daysOnly, current, start, continueAction
         case switchConfirm, switchAction, switchNote, cancel
         case groupPlans, startA11y, continueA11y, languagesHint, openPlanHint
+        case alsoReading, youRead, openGroup, openGroupHint, startGroupNote
     }
 
     static func t(_ key: Key, _ lang: AppLang, _ args: CVarArg...) -> String {
@@ -59,6 +60,21 @@ enum PlansTabStrings {
             [.en: "Opens your language profile", .zhHans: "打开你的语言设置", .ms: "Membuka profil bahasa anda", .ta: "உங்கள் மொழி சுயவிவரத்தைத் திறக்கும்"]
         case .openPlanHint:
             [.en: "Opens the plan", .zhHans: "打开这个计划", .ms: "Membuka pelan", .ta: "திட்டத்தைத் திறக்கும்"]
+        case .alsoReading:
+            [.en: "Also reading", .zhHans: "也在读", .ms: "Turut dibaca", .ta: "மேலும் வாசிப்பவை"]
+        case .youRead:
+            [.en: "You've read %d of %d days", .zhHans: "你已读 %d / %d 天",
+             .ms: "Anda telah membaca %d daripada %d hari", .ta: "%d / %d நாட்களை வாசித்துவிட்டீர்கள்"]
+        case .openGroup:
+            [.en: "Open", .zhHans: "打开", .ms: "Buka", .ta: "திற"]
+        case .openGroupHint:
+            [.en: "Opens this group here", .zhHans: "在这里打开这个小组",
+             .ms: "Membuka kumpulan ini di sini", .ta: "இந்தக் குழுவை இங்கே திறக்கும்"]
+        case .startGroupNote:
+            [.en: "Pick a plan and invite friends. Everyone reads in their own language.",
+             .zhHans: "选一个计划，邀请朋友。每个人都用自己的语言读。",
+             .ms: "Pilih pelan dan jemput rakan. Setiap orang membaca dalam bahasa sendiri.",
+             .ta: "ஒரு திட்டத்தைத் தேர்ந்தெடுத்து நண்பர்களை அழையுங்கள். ஒவ்வொருவரும் தம் மொழியில் வாசிப்பார்கள்."]
         }
     }
 }

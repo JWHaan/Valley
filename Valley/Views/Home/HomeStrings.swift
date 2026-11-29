@@ -10,6 +10,12 @@ enum HomeStrings {
         case morningNoName, afternoonNoName, eveningNoName
         case todayDay, startsOn, readToday, presence, presenceNone
         case continuePlan, dayOfTotal, noReading
+        // Home > Today group cards (HomeReadingTogetherCard, HomeLatestReflectionCard,
+        // HomePlanRhythmCard, HomeGroupsSection).
+        case readingTogether, readOfTotal, readersNames, readsIn
+        case latestReflection
+        case thisWeek, daysRead, todayIs, todayDone
+        case startGroupDetail, opensCommunity, opensGroup
     }
 
     static func t(_ key: Key, _ lang: AppLang, _ args: CVarArg...) -> String {
@@ -51,6 +57,30 @@ enum HomeStrings {
             [.en: "Day %d of %d", .zhHans: "第%d天，共%d天", .ms: "Hari %d daripada %d", .ta: "நாள் %d / %d"]
         case .noReading:
             [.en: "Today's reading isn't available", .zhHans: "今日经文暂不可用", .ms: "Bacaan hari ini tidak tersedia", .ta: "இன்றைய வாசிப்பு கிடைக்கவில்லை"]
+        case .readingTogether:
+            [.en: "Reading together", .zhHans: "一起读经", .ms: "Membaca bersama", .ta: "ஒன்றாக வாசிக்கிறோம்"]
+        case .readOfTotal:
+            [.en: "%d of %d read today", .zhHans: "今天 %d/%d 人已读", .ms: "%d daripada %d sudah membaca hari ini", .ta: "இன்று %d / %d பேர் வாசித்தனர்"]
+        case .readersNames:
+            [.en: "Read today: %@", .zhHans: "今天已读：%@", .ms: "Sudah membaca hari ini: %@", .ta: "இன்று வாசித்தவர்கள்: %@"]
+        case .readsIn:
+            [.en: "Reads in %@", .zhHans: "阅读语言：%@", .ms: "Membaca dalam %@", .ta: "வாசிக்கும் மொழிகள்: %@"]
+        case .latestReflection:
+            [.en: "Latest reflection", .zhHans: "最新感想", .ms: "Renungan terkini", .ta: "சமீபத்திய சிந்தனை"]
+        case .thisWeek:
+            [.en: "This week", .zhHans: "本周", .ms: "Minggu ini", .ta: "இந்த வாரம்"]
+        case .daysRead:
+            [.en: "%d of %d days read", .zhHans: "已读 %d/%d 天", .ms: "%d daripada %d hari dibaca", .ta: "%d / %d நாட்கள் வாசிக்கப்பட்டன"]
+        case .todayIs:
+            [.en: "Today is Day %d", .zhHans: "今天是第%d天", .ms: "Hari ini Hari %d", .ta: "இன்று நாள் %d"]
+        case .todayDone:
+            [.en: "Today's reading done", .zhHans: "今日经文已读", .ms: "Bacaan hari ini selesai", .ta: "இன்றைய வாசிப்பு முடிந்தது"]
+        case .startGroupDetail:
+            [.en: "Read a plan with friends", .zhHans: "和朋友一起读计划", .ms: "Baca pelan bersama rakan", .ta: "நண்பர்களுடன் ஒரு திட்டத்தை வாசியுங்கள்"]
+        case .opensCommunity:
+            [.en: "Opens Community", .zhHans: "打开社群", .ms: "Membuka Komuniti", .ta: "சமூகத்தைத் திறக்கும்"]
+        case .opensGroup:
+            [.en: "Opens this group", .zhHans: "打开这个小组", .ms: "Membuka kumpulan ini", .ta: "இந்தக் குழுவைத் திறக்கும்"]
         }
     }
 }

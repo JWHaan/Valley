@@ -6,7 +6,7 @@ import Foundation
 enum YouStrings {
     enum Key {
         case youTitle, activity, profile, saved
-        case groupLine, openCommunityHint
+        case groupLine, openCommunityHint, groupsCount, groupNamed
         case statDays, statReflections, statGroupLanguages
         case languagesRow, languagesTitle, readingLanguage, heartLanguage, justOne
         case whatChanges, cBible, cBibleFallback, cVerseLicensed, cVerseAid, cVerseNone
@@ -32,6 +32,12 @@ enum YouStrings {
         case .groupLine:
             [.en: "Reading with a group of %d", .zhHans: "与 %d 人的小组一起读",
              .ms: "Membaca bersama kumpulan %d orang", .ta: "%d பேர் கொண்ட குழுவுடன் வாசிக்கிறீர்கள்"]
+        case .groupsCount:
+            [.en: "Reading in %d groups", .zhHans: "在 %d 个小组中一起读",
+             .ms: "Membaca dalam %d kumpulan", .ta: "%d குழுக்களில் வாசிக்கிறீர்கள்"]
+        case .groupNamed:
+            [.en: "Reading with %@", .zhHans: "与「%@」一起读",
+             .ms: "Membaca bersama %@", .ta: "%@ உடன் வாசிக்கிறீர்கள்"]
         case .openCommunityHint:
             [.en: "Opens your group on Home", .zhHans: "在首页打开你的小组",
              .ms: "Membuka kumpulan anda di Utama", .ta: "முகப்பில் உங்கள் குழுவைத் திறக்கும்"]

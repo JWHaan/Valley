@@ -13,31 +13,40 @@ struct PlansTabView: View {
     @Environment(GroupStore.self) private var group
     @Environment(AppRouter.self) private var router
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     /// The plan the reader tapped Start on, waiting for confirmation.
     @State private var pendingPlanId: String?
+    @State private var showNewGroup = false
+    @ScaledMetric(relativeTo: .title2) private var bannerHeight: CGFloat = 168
 
     init() {}
 
     private var lang: AppLang { languages.profile.primary }
 
     var body: some View {
-        ScrollView {
-            LazyVStack(alignment: .leading, spacing: 0) {
-                chips
-                    .padding(.bottom, 16)
+        ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    chips
+                        .padding(.bottom, 16)
+                        .id(Self.topId)
 
-                switch router.plansChip {
-                case .mine: myPlans
-                case .find: findPlans
-                }
+                    switch router.plansChip {
+                    case .mine: myPlans
+                    case .find: findPlans
+                    }
 
-                if languages.profile.isMultilingual {
-                    planLanguagesRow
-                        .padding(.top, 40)
+                    utilityCard
+                        .padding(.horizontal, ValleyTheme.margin)
+                        .padding(.top, 28)
                 }
+                .padding(.bottom, 32)
             }
-            .padding(.bottom, 32)
+            .onChange(of: group.groupId) { _, _ in
+                // Opening another group from "Also reading" swaps the card at the top; show it.
+                withValleyAnimation { proxy.scrollTo(Self.topId, anchor: .top) }
+            }
         }
         .background(Color(.systemBackground))
         .navigationTitle(PlansTabStrings.t(.plansTitle, lang))
@@ -65,9 +74,13 @@ struct PlansTabView: View {
         }
         .onChange(of: router.dismissTransientSheets) { _, _ in
             pendingPlanId = nil
+            showNewGroup = false
         }
+        .sheet(isPresented: $showNewGroup) { NewGroupSheet() }
         .sensoryFeedback(.success, trigger: group.plan.id)
     }
+
+    private static let topId = "plans.top"
 
     // MARK: - Chips
 
@@ -105,46 +118,13 @@ struct PlansTabView: View {
                 .padding(.horizontal, ValleyTheme.margin)
                 .padding(.bottom, group.lastError == nil ? 0 : 12)
 
-            NavigationLink(value: heroRoute) {
-                heroCard
-            }
-            .buttonStyle(.plain)
-            .frame(maxWidth: .infinity)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(heroTitle + ", " + dayLine)
-            .accessibilityHint(PlansTabStrings.t(.openPlanHint, lang))
-            .accessibilityAddTraits(.isButton)
+            featuredCard
+                .padding(.horizontal, ValleyTheme.margin)
 
-            HStack(alignment: .center, spacing: 12) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(heroTitle)
-                        .font(.headline)
-                        .foregroundStyle(ValleyTheme.ink)
-                        .fixedSize(horizontal: false, vertical: true)
-                    if let heartTitle {
-                        Text(heartTitle)
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    Text(dayLine)
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                }
-                Spacer(minLength: 8)
-                NavigationLink(value: heroRoute) {
-                    PlanCapsuleLabel(title: PlansTabStrings.t(.continueAction, lang))
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(PlansTabStrings.t(.continueA11y, lang, heroTitle))
-            }
-            .padding(.horizontal, 20)
-            .padding(.top, 12)
-
-            if !group.members.isEmpty {
-                GroupProgressStrip(day: group.currentDay)
+            if !otherGroups.isEmpty {
+                alsoReading
                     .padding(.horizontal, ValleyTheme.margin)
-                    .padding(.top, 20)
+                    .padding(.top, 28)
             }
 
             // Plans friends shared in whatever language they wrote them (Kynaston, #4).
@@ -152,17 +132,178 @@ struct PlansTabView: View {
                 .padding(.horizontal, ValleyTheme.margin)
                 .padding(.top, 28)
         }
+        .valleyAnimation(value: group.groupId)
+        .valleyAnimation(value: group.hasLoaded)
     }
 
-    private var heroCard: some View {
-        PlanHeroBanner(title: heroTitle)
-            .containerRelativeFrame(.horizontal) { width, _ in max(width - 40, 0) }
-            .clipShape(RoundedRectangle(cornerRadius: ValleyTheme.tileRadius, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: ValleyTheme.tileRadius, style: .continuous)
-                    .strokeBorder(Color.primary.opacity(0.08), lineWidth: 1)
+    /// The open group's plan: art and title on top, then today's day, the group, the reader's
+    /// own progress (once loaded) and who has read today.
+    private var featuredCard: some View {
+        let detailLayout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
+            : AnyLayout(HStackLayout(alignment: .center, spacing: 12))
+
+        return VStack(alignment: .leading, spacing: 0) {
+            NavigationLink(value: heroRoute) {
+                featuredBanner
             }
-            .contentShape(RoundedRectangle(cornerRadius: ValleyTheme.tileRadius, style: .continuous))
+            .buttonStyle(.plain)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(heroTitle + ", " + dayLine)
+            .accessibilityHint(PlansTabStrings.t(.openPlanHint, lang))
+            .accessibilityAddTraits(.isButton)
+
+            VStack(alignment: .leading, spacing: 14) {
+                detailLayout {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(dayLine)
+                            .font(.headline)
+                            .foregroundStyle(ValleyTheme.ink)
+                        if !openGroupLine.isEmpty {
+                            Text(openGroupLine)
+                                .font(.subheadline)
+                                .foregroundStyle(ValleyTheme.metaText)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityElement(children: .combine)
+
+                    NavigationLink(value: heroRoute) {
+                        PlanCapsuleLabel(title: PlansTabStrings.t(.continueAction, lang), isProminent: true)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(PlansTabStrings.t(.continueA11y, lang, heroTitle))
+                    .accessibilityIdentifier("plans.continue")
+                }
+
+                if group.hasLoaded {
+                    readProgress(planId: group.plan.id, total: group.plan.days.count)
+                        .transition(.opacity)
+                }
+
+                if !group.members.isEmpty {
+                    GroupProgressStrip(day: todayDay)
+                }
+            }
+            .padding(16)
+        }
+        .clipShape(RoundedRectangle(cornerRadius: ValleyTheme.cardRadius, style: .continuous))
+        .valleyCard()
+    }
+
+    /// The plan's art with its title set over a dark scrim, so white text reads on every tint.
+    private var featuredBanner: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(heroTitle)
+                .font(.title2.bold())
+                .foregroundStyle(.white)
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
+            if let heartTitle {
+                Text(heartTitle)
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(.white.opacity(0.88))
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, minHeight: bannerHeight, alignment: .bottomLeading)
+        .background {
+            ZStack {
+                DiscoverPlanArtwork(planId: group.plan.id, style: .banner)
+                LinearGradient(stops: [.init(color: .clear, location: 0.2),
+                                       .init(color: .black.opacity(0.5), location: 1)],
+                               startPoint: .top, endPoint: .bottom)
+            }
+        }
+        .contentShape(Rectangle())
+    }
+
+    /// "You've read 2 of 7 days": the reader's own check-ins on this plan, counted once per day.
+    private func readProgress(planId: String, total: Int) -> some View {
+        let done = min(daysRead(planId: planId), total)
+        let text = PlansTabStrings.t(.youRead, lang, done, total)
+        return VStack(alignment: .leading, spacing: 6) {
+            ProgressView(value: Double(done), total: Double(max(total, 1)))
+                .tint(ValleyTheme.accent)
+            Text(text)
+                .font(.footnote)
+                .foregroundStyle(ValleyTheme.metaText)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(text)
+    }
+
+    private func daysRead(planId: String) -> Int {
+        let me = languages.currentMemberId
+        return Set(group.progress.filter { $0.memberId == me && $0.planId == planId }.map(\.day)).count
+    }
+
+    /// "Tan Family Cell Group · 5 people": only the parts that are known.
+    private var openGroupLine: String {
+        var parts: [String] = []
+        if !group.groupName.isEmpty { parts.append(group.groupName) }
+        let people = group.members.isEmpty ? (group.currentGroup?.memberCount ?? 0) : group.members.count
+        if people > 0 { parts.append(GroupStrings.t(.peopleCount, lang, people)) }
+        return parts.joined(separator: " · ")
+    }
+
+    // MARK: - Also reading (the reader's other groups)
+
+    private var otherGroups: [GroupSummary] {
+        group.groups.filter { $0.id != group.groupId }
+    }
+
+    private var alsoReading: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(PlansTabStrings.t(.alsoReading, lang))
+                .font(.title3.bold())
+                .foregroundStyle(ValleyTheme.ink)
+                .accessibilityAddTraits(.isHeader)
+
+            ForEach(otherGroups) { summary in
+                let plan = PlanCatalog.all.first { $0.id == summary.canonicalPlanId }
+                Button {
+                    Task { await group.openGroup(summary.id) }
+                } label: {
+                    PlansGroupRow(
+                        planId: summary.canonicalPlanId,
+                        title: plan?.title(for: lang) ?? summary.name,
+                        groupLine: plan == nil ? nil : otherGroupLine(summary),
+                        dayLine: plan.map { dayLine(for: $0) },
+                        progress: group.hasLoaded ? plan.map { plan in
+                            (min(daysRead(planId: plan.id), plan.days.count), plan.days.count)
+                        } : nil,
+                        openTitle: PlansTabStrings.t(.openGroup, lang)
+                    )
+                }
+                .buttonStyle(.valleyPress)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(otherGroupA11y(summary, plan: plan))
+                .accessibilityHint(PlansTabStrings.t(.openGroupHint, lang))
+                .accessibilityAddTraits(.isButton)
+                .accessibilityIdentifier("plans.openGroup.\(summary.id.uuidString)")
+                .transition(.valleyReveal)
+            }
+        }
+    }
+
+    private func otherGroupLine(_ summary: GroupSummary) -> String {
+        summary.memberCount > 0
+            ? summary.name + " · " + GroupStrings.t(.peopleCount, lang, summary.memberCount)
+            : summary.name
+    }
+
+    private func otherGroupA11y(_ summary: GroupSummary, plan: CanonicalPlan?) -> String {
+        guard let plan else { return summary.name }
+        var parts = [plan.title(for: lang), otherGroupLine(summary), dayLine(for: plan)]
+        if group.hasLoaded {
+            parts.append(PlansTabStrings.t(.youRead, lang, min(daysRead(planId: plan.id), plan.days.count),
+                                           plan.days.count))
+        }
+        return parts.joined(separator: ", ")
     }
 
     private var heroTitle: String { group.plan.title(for: lang) }
@@ -175,8 +316,13 @@ struct PlansTabView: View {
         return title
     }
 
-    private var dayLine: String {
-        PlanStrings.t(.dayOf, lang, group.currentDay, group.plan.days.count)
+    /// Today in the group's shared rhythm (GroupRhythm), the same day Home and Community show.
+    private var todayDay: Int { GroupRhythm.todayDay(planLength: group.plan.days.count) }
+
+    private var dayLine: String { dayLine(for: group.plan) }
+
+    private func dayLine(for plan: CanonicalPlan) -> String {
+        PlanStrings.t(.dayOf, lang, GroupRhythm.todayDay(planLength: plan.days.count), plan.days.count)
     }
 
     private var heroRoute: PlansRoute {
@@ -194,8 +340,13 @@ struct PlansTabView: View {
                 .padding(.horizontal, ValleyTheme.margin)
                 .padding(.bottom, 12)
 
-            ForEach(PlanCatalog.all) { plan in
-                PlanRow(
+            VStack(spacing: 0) {
+                ForEach(Array(PlanCatalog.all.enumerated()), id: \.element.id) { index, plan in
+                    if index > 0 {
+                        Divider()
+                            .padding(.leading, ValleyTheme.margin + ValleyTheme.thumbSize + 12)
+                    }
+                    PlanRow(
                     plan: plan,
                     lang: lang,
                     metaLine: metaLine(for: plan),
@@ -212,7 +363,10 @@ struct PlansTabView: View {
                     openHint: PlansTabStrings.t(.openPlanHint, lang),
                     onStart: { pendingPlanId = plan.id }
                 )
+                }
             }
+            .valleyCard()
+            .padding(.horizontal, ValleyTheme.margin)
         }
     }
 
@@ -236,21 +390,42 @@ struct PlansTabView: View {
 
     // MARK: - Plan languages
 
-    private var planLanguagesRow: some View {
-        Button {
-            router.youSegment = .profile
-            router.tab = .you
-        } label: {
-            PlanLanguagesLabel(
-                title: PlansTabStrings.t(.planLanguages, lang),
-                value: planLanguagesValue
-            )
+    /// Start a group (everyone), then Plan languages (multilingual readers only, ground rule 8).
+    private var utilityCard: some View {
+        VStack(spacing: 0) {
+            Button {
+                showNewGroup = true
+            } label: {
+                PlansUtilityRow(systemImage: "person.badge.plus",
+                                title: GroupStrings.t(.startGroup, lang),
+                                subtitle: PlansTabStrings.t(.startGroupNote, lang),
+                                value: nil)
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("plans.startGroup")
+
+            if languages.profile.isMultilingual {
+                Divider()
+                    .padding(.leading, 60)
+
+                Button {
+                    router.youSegment = .profile
+                    router.tab = .you
+                } label: {
+                    PlansUtilityRow(systemImage: "character.bubble",
+                                    title: PlansTabStrings.t(.planLanguages, lang),
+                                    subtitle: nil,
+                                    value: planLanguagesValue)
+                }
+                .buttonStyle(.plain)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(PlansTabStrings.t(.planLanguages, lang) + ", " + planLanguagesValue)
+                .accessibilityHint(PlansTabStrings.t(.languagesHint, lang))
+                .accessibilityAddTraits(.isButton)
+                .accessibilityIdentifier("plans.planLanguages")
+            }
         }
-        .buttonStyle(.plain)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(PlansTabStrings.t(.planLanguages, lang) + ", " + planLanguagesValue)
-        .accessibilityHint(PlansTabStrings.t(.languagesHint, lang))
-        .accessibilityAddTraits(.isButton)
+        .valleyCard()
     }
 
     private var planLanguagesValue: String {
@@ -317,16 +492,18 @@ private struct PlansChipButton: View {
 /// The Start / Continue capsule: 64 x 40, chip fill, bold (f_39).
 private struct PlanCapsuleLabel: View {
     let title: String
+    /// Ink fill with background-colour text (like the selected chip), for the one main action.
+    var isProminent = false
 
     var body: some View {
         Text(title)
             .font(.callout.bold())
-            .foregroundStyle(ValleyTheme.ink)
+            .foregroundStyle(isProminent ? Color(.systemBackground) : ValleyTheme.ink)
             .lineLimit(1)
             .minimumScaleFactor(0.8)
-            .padding(.horizontal, 14)
+            .padding(.horizontal, isProminent ? 18 : 14)
             .frame(minWidth: 64, minHeight: 40)
-            .background(Capsule().fill(ValleyTheme.chipFill))
+            .background(Capsule().fill(isProminent ? ValleyTheme.chipSelectedFill : ValleyTheme.chipFill))
             .frame(minHeight: 44)
             .contentShape(Rectangle())
     }
@@ -354,7 +531,7 @@ private struct PlanRow: View {
             action
         }
         .padding(.horizontal, ValleyTheme.margin)
-        .padding(.vertical, 8)
+        .padding(.vertical, 10)
     }
 
     @ViewBuilder
@@ -401,15 +578,9 @@ private struct PlanRow: View {
 
     private var rowContent: some View {
         HStack(alignment: .center, spacing: 12) {
-            RoundedRectangle(cornerRadius: ValleyTheme.tileRadius, style: .continuous)
-                .fill(ValleyTheme.tileFill)
+            DiscoverPlanArtwork(planId: plan.id, style: .thumbnail)
                 .frame(width: ValleyTheme.thumbSize, height: ValleyTheme.thumbSize)
-                .overlay {
-                    Image(systemName: "book.closed")
-                        .font(.title3)
-                        .foregroundStyle(.secondary)
-                }
-                .accessibilityHidden(true)
+                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
 
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 4) {
@@ -420,7 +591,7 @@ private struct PlanRow: View {
                             .foregroundStyle(.secondary)
                             .accessibilityHidden(true)
                         Text(currentLabel)
-                            .foregroundStyle(Color.accentColor)
+                            .foregroundStyle(ValleyTheme.accentText)
                             .fontWeight(.semibold)
                     }
                 }
@@ -446,35 +617,112 @@ private struct PlanRow: View {
     }
 }
 
-/// "Plan languages   English · 简体中文  >" (f_39): title2 bold label, 18 pt value, trailing inset 24.
-private struct PlanLanguagesLabel: View {
+/// One row of the card under the plans: icon tile, title, optional note or value, chevron.
+private struct PlansUtilityRow: View {
+    let systemImage: String
     let title: String
-    let value: String
+    let subtitle: String?
+    let value: String?
 
-    @ScaledMetric(relativeTo: .body) private var valueSize: CGFloat = 18
+    @ScaledMetric(relativeTo: .body) private var tile: CGFloat = 32
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 0) {
-            Text(title)
-                .font(.title2.bold())
-                .foregroundStyle(ValleyTheme.ink)
-                .lineLimit(2)
-            Spacer(minLength: 12)
-            HStack(alignment: .center, spacing: 9) {
+        HStack(alignment: .center, spacing: 12) {
+            Image(systemName: systemImage)
+                .font(.body.weight(.semibold))
+                .foregroundStyle(ValleyTheme.accentText)
+                .frame(width: tile, height: tile)
+                .background(ValleyTheme.accentSoft,
+                            in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .accessibilityHidden(true)
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(ValleyTheme.ink)
+                if let subtitle {
+                    Text(subtitle)
+                        .font(.footnote)
+                        .foregroundStyle(ValleyTheme.metaText)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .multilineTextAlignment(.leading)
+
+            Spacer(minLength: 8)
+
+            if let value {
                 Text(value)
-                    .font(.system(size: valueSize))
-                    .foregroundStyle(.secondary)
+                    .font(.subheadline)
+                    .foregroundStyle(ValleyTheme.metaText)
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
-                Image(systemName: "chevron.right")
-                    .font(.system(size: valueSize * 0.8, weight: .semibold))
-                    .foregroundStyle(.secondary)
+                    .layoutPriority(1)
             }
-            .layoutPriority(1)
+            Image(systemName: "chevron.right")
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(.tertiary)
+                .accessibilityHidden(true)
         }
-        .padding(.leading, ValleyTheme.margin)
-        .padding(.trailing, 24)
-        .frame(minHeight: 44)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+        .frame(minHeight: 56)
         .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// One of the reader's other groups under "Also reading": its plan's art, title, group, today's
+/// day and (once loaded) the reader's progress, with an Open capsule. The whole row is the button.
+private struct PlansGroupRow: View {
+    let planId: String
+    let title: String
+    let groupLine: String?
+    let dayLine: String?
+    let progress: (done: Int, total: Int)?
+    let openTitle: String
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 12) {
+            DiscoverPlanArtwork(planId: planId, style: .thumbnail)
+                .frame(width: ValleyTheme.thumbSize, height: ValleyTheme.thumbSize)
+                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title)
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(ValleyTheme.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+                if let groupLine {
+                    Text(groupLine)
+                        .font(.footnote)
+                        .foregroundStyle(ValleyTheme.metaText)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                if let dayLine {
+                    Text(dayLine)
+                        .font(.footnote.weight(.medium))
+                        .foregroundStyle(ValleyTheme.ink)
+                }
+                if let progress {
+                    ProgressView(value: Double(progress.done), total: Double(max(progress.total, 1)))
+                        .tint(ValleyTheme.accent)
+                        .padding(.top, 4)
+                }
+            }
+            .multilineTextAlignment(.leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            Text(openTitle)
+                .font(.callout.bold())
+                .foregroundStyle(ValleyTheme.ink)
+                .lineLimit(1)
+                .padding(.horizontal, 14)
+                .frame(minHeight: 36)
+                .background(Capsule().fill(ValleyTheme.chipFill))
+        }
+        .padding(12)
+        .valleyCard()
+        .contentShape(RoundedRectangle(cornerRadius: ValleyTheme.cardRadius, style: .continuous))
     }
 }

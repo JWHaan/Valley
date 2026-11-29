@@ -85,12 +85,22 @@ struct HomeView: View {
                     .valleyEntrance(index: 0, isActive: playEntrance)
                 TodayReadingCard()
                     .valleyEntrance(index: 1, isActive: playEntrance)
-                continuePlanCard
+                HomeReadingTogetherCard()
                     .valleyEntrance(index: 2, isActive: playEntrance)
+                // Hidden until the plan has a reflection.
+                HomeLatestReflectionCard()
+                    .valleyEntrance(index: 3, isActive: playEntrance)
+                HomePlanRhythmCard()
+                    .valleyEntrance(index: 4, isActive: playEntrance)
+                continuePlanCard
+                    .valleyEntrance(index: 5, isActive: playEntrance)
             }
             .padding(.horizontal, ValleyTheme.margin)
             .padding(.top, 4)
             .padding(.bottom, 24)
+            // When the group's first fetch lands, the cards below the new content slide down
+            // instead of jumping.
+            .valleyAnimation(value: group.hasLoaded)
         }
         .refreshable { await refreshGroup() }
         .onAppear { HomeEntrance.hasPlayed = true }
