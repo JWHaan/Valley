@@ -58,13 +58,17 @@ struct GroupMember: Codable, Identifiable, Hashable, Sendable {
     let name: String
     let primaryLang: AppLang
     let heartLang: AppLang?
+    /// ISO 3166-1 alpha-2 ("MY"), or nil for rows from before groups_and_friends.sql.
+    var country: String? = nil
 
     enum CodingKeys: String, CodingKey {
-        case id, name
+        case id, name, country
         case groupId = "group_id"
         case primaryLang = "primary_lang"
         case heartLang = "heart_lang"
     }
+
+    var flag: String { CountryFlag.emoji(country) }
 
     /// Every language this member reads in (primary first).
     var languages: [AppLang] {
@@ -77,6 +81,73 @@ struct GroupMember: Codable, Identifiable, Hashable, Sendable {
         let parts = name.split(separator: " ")
         let letters = parts.prefix(2).compactMap(\.first)
         return letters.isEmpty ? "?" : String(letters).uppercased()
+    }
+}
+
+/// A group you belong to (supabase `groups`), with how many people are in it.
+struct GroupSummary: Codable, Identifiable, Hashable, Sendable {
+    let id: UUID
+    let name: String
+    let canonicalPlanId: String
+    let createdBy: UUID?
+    var memberCount: Int = 0
+
+    enum CodingKeys: String, CodingKey {
+        case id, name
+        case canonicalPlanId = "canonical_plan_id"
+        case createdBy = "created_by"
+    }
+
+    init(id: UUID = UUID(), name: String, canonicalPlanId: String, createdBy: UUID?, memberCount: Int = 0) {
+        self.id = id
+        self.name = name
+        self.canonicalPlanId = canonicalPlanId
+        self.createdBy = createdBy
+        self.memberCount = memberCount
+    }
+}
+
+/// Someone you can invite to a group (supabase `members`, any group or none).
+struct Friend: Codable, Identifiable, Hashable, Sendable {
+    let id: UUID
+    let name: String
+    let primaryLang: AppLang
+    let heartLang: AppLang?
+    let country: String?
+
+    enum CodingKeys: String, CodingKey {
+        case id, name, country
+        case primaryLang = "primary_lang"
+        case heartLang = "heart_lang"
+    }
+
+    var languages: [AppLang] {
+        var langs = [primaryLang]
+        if let heartLang, heartLang != primaryLang { langs.append(heartLang) }
+        return langs
+    }
+
+    var flag: String { CountryFlag.emoji(country) }
+
+    var initials: String {
+        let letters = name.split(separator: " ").prefix(2).compactMap(\.first)
+        return letters.isEmpty ? "?" : String(letters).uppercased()
+    }
+}
+
+enum CountryFlag {
+    /// "MY" -> 🇲🇾. Empty for nil or anything that isn't two ASCII letters.
+    static func emoji(_ code: String?) -> String {
+        guard let code, code.count == 2, code.allSatisfy({ $0.isASCII && $0.isLetter }) else { return "" }
+        return String(String.UnicodeScalarView(code.uppercased().unicodeScalars.compactMap {
+            Unicode.Scalar(127_397 + $0.value)
+        }))
+    }
+
+    /// The country's name in the reader's language ("Malaysia", "马来西亚", "Malaysia", "மலேசியா").
+    static func name(_ code: String?, in lang: AppLang) -> String {
+        guard let code else { return "" }
+        return lang.locale.localizedString(forRegionCode: code) ?? code
     }
 }
 

@@ -77,7 +77,8 @@ struct RootTabView: View {
             _ = Connectivity.shared
             await group.start(currentMemberId: languages.currentMemberId)
         }
-        .task {
+        // Re-run when another group opens: group prayers belong to the open group.
+        .task(id: group.groupId) {
             await library.start(memberId: languages.currentMemberId, groupId: group.groupId)
         }
         .onChange(of: languages.currentMemberId) { _, newId in

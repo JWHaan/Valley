@@ -10,7 +10,6 @@ enum HomeStrings {
         case morningNoName, afternoonNoName, eveningNoName
         case todayDay, startsOn, readToday, presence, presenceNone
         case continuePlan, dayOfTotal, noReading
-        case communityHeader
     }
 
     static func t(_ key: Key, _ lang: AppLang, _ args: CVarArg...) -> String {
@@ -52,8 +51,6 @@ enum HomeStrings {
             [.en: "Day %d of %d", .zhHans: "第%d天，共%d天", .ms: "Hari %d daripada %d", .ta: "நாள் %d / %d"]
         case .noReading:
             [.en: "Today's reading isn't available", .zhHans: "今日经文暂不可用", .ms: "Bacaan hari ini tidak tersedia", .ta: "இன்றைய வாசிப்பு கிடைக்கவில்லை"]
-        case .communityHeader:
-            [.en: "Your group · %d people", .zhHans: "你的小组 · %d 人", .ms: "Kumpulan anda · %d orang", .ta: "உங்கள் குழு · %d பேர்"]
         }
     }
 }

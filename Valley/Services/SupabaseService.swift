@@ -16,6 +16,12 @@ import Supabase
 protocol GroupBackend: AnyObject, Sendable {
     var isLive: Bool { get }
     func fetchMembers(groupId: UUID) async throws -> [GroupMember]
+    /// The groups `memberId` belongs to, each with its head count, oldest first.
+    func fetchGroups(memberId: UUID) async throws -> [GroupSummary]
+    /// Everyone who can be invited to a group.
+    func fetchFriends() async throws -> [Friend]
+    /// Stores the group and its members. Idempotent, so a retry after a lost response is safe.
+    func createGroup(_ group: GroupSummary, memberIds: [UUID]) async throws
     func fetchProgress(memberIds: [UUID]) async throws -> [MemberProgress]
     func fetchComments(groupId: UUID) async throws -> [GroupComment]
     func markDayComplete(memberId: UUID, planId: String, day: Int, readLang: AppLang) async throws -> MemberProgress
@@ -146,12 +152,64 @@ final class SupabaseService: GroupBackend {
     }
 
     func fetchMembers(groupId: UUID) async throws -> [GroupMember] {
-        try await client.from("members")
-            .select()
+        // group_roster (groups_and_friends.sql): members joined to group_members, so one person
+        // can be in several groups; group_id is the membership's.
+        try await client.from("group_roster")
+            .select("id,group_id,name,primary_lang,heart_lang,country")
             .eq("group_id", value: groupId)
             .order("name")
             .execute()
             .value
+    }
+
+    func fetchGroups(memberId: UUID) async throws -> [GroupSummary] {
+        struct Membership: Decodable, Sendable { let groups: GroupSummary? }
+        struct RosterRow: Decodable, Sendable {
+            let groupId: UUID
+            enum CodingKeys: String, CodingKey { case groupId = "group_id" }
+        }
+        let memberships: [Membership] = try await client.from("group_members")
+            .select("groups(id,name,canonical_plan_id,created_by)")
+            .eq("member_id", value: memberId)
+            .order("joined_at", ascending: true)
+            .execute()
+            .value
+        var groups = memberships.compactMap(\.groups)
+        guard !groups.isEmpty else { return [] }
+        let roster: [RosterRow] = try await client.from("group_members")
+            .select("group_id")
+            .in("group_id", values: groups.map(\.id))
+            .execute()
+            .value
+        let counts = Dictionary(grouping: roster, by: \.groupId).mapValues(\.count)
+        for index in groups.indices { groups[index].memberCount = counts[groups[index].id] ?? 0 }
+        return groups
+    }
+
+    func fetchFriends() async throws -> [Friend] {
+        try await client.from("members")
+            .select("id,name,primary_lang,heart_lang,country")
+            .order("name")
+            .execute()
+            .value
+    }
+
+    func createGroup(_ group: GroupSummary, memberIds: [UUID]) async throws {
+        struct MemberRow: Encodable, Sendable {
+            let groupId: UUID
+            let memberId: UUID
+            enum CodingKeys: String, CodingKey {
+                case groupId = "group_id"
+                case memberId = "member_id"
+            }
+        }
+        try await client.from("groups")
+            .upsert(group, onConflict: "id", returning: .minimal)
+            .execute()
+        let rows = memberIds.map { MemberRow(groupId: group.id, memberId: $0) }
+        try await client.from("group_members")
+            .upsert(rows, onConflict: "group_id,member_id", returning: .minimal, ignoreDuplicates: true)
+            .execute()
     }
 
     func fetchProgress(memberIds: [UUID]) async throws -> [MemberProgress] {
@@ -362,16 +420,45 @@ final class LocalDemoBackend: GroupBackend, @unchecked Sendable {
     private let lock = NSLock()
     private var progress: [MemberProgress] = []
     private var comments: [GroupComment] = SeedPlanData.demoComments
+    private var groups: [GroupSummary] = [SeedPlanData.demoGroup]
+    private var memberships: [UUID: [UUID]] = [SeedIDs.group: SeedPlanData.demoMembers.map(\.id)]
     var isLive: Bool { false }
 
-    func fetchMembers(groupId: UUID) async throws -> [GroupMember] { SeedPlanData.demoMembers }
+    func fetchMembers(groupId: UUID) async throws -> [GroupMember] {
+        let ids = lock.withLock { memberships[groupId] ?? [] }
+        return SeedPlanData.demoFriends.filter { ids.contains($0.id) }.map {
+            GroupMember(id: $0.id, groupId: groupId, name: $0.name, primaryLang: $0.primaryLang,
+                        heartLang: $0.heartLang, country: $0.country)
+        }
+    }
+
+    func fetchGroups(memberId: UUID) async throws -> [GroupSummary] {
+        lock.withLock {
+            groups.filter { memberships[$0.id]?.contains(memberId) == true }.map {
+                var group = $0
+                group.memberCount = memberships[$0.id]?.count ?? 0
+                return group
+            }
+        }
+    }
+
+    func fetchFriends() async throws -> [Friend] { SeedPlanData.demoFriends }
+
+    func createGroup(_ group: GroupSummary, memberIds: [UUID]) async throws {
+        lock.withLock {
+            if !groups.contains(where: { $0.id == group.id }) { groups.append(group) }
+            var ids = memberships[group.id] ?? []
+            for id in memberIds where !ids.contains(id) { ids.append(id) }
+            memberships[group.id] = ids
+        }
+    }
 
     func fetchProgress(memberIds: [UUID]) async throws -> [MemberProgress] {
         lock.withLock { progress.filter { memberIds.contains($0.memberId) } }
     }
 
     func fetchComments(groupId: UUID) async throws -> [GroupComment] {
-        lock.withLock { comments }
+        lock.withLock { comments.filter { $0.groupId == groupId } }
     }
 
     func markDayComplete(memberId: UUID, planId: String, day: Int, readLang: AppLang) async throws -> MemberProgress {

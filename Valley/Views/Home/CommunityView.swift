@@ -15,6 +15,7 @@ struct CommunityView: View {
 
     /// Passage carried in from the verse sheet's Reflect action; GroupFeedView clears it after posting.
     @State private var draftRef: PassageRef?
+    @State private var showingNewGroup = false
 
     private var lang: AppLang { languages.profile.primary }
 
@@ -24,33 +25,40 @@ struct CommunityView: View {
         .onAppear {
             group.currentDay = GroupRhythm.todayDay(planLength: group.plan.days.count)
         }
+        .onChange(of: group.groupId) {
+            // Another group may be reading another plan; land on its day.
+            group.currentDay = GroupRhythm.todayDay(planLength: group.plan.days.count)
+        }
         .onChange(of: router.pendingReflection, initial: true) { _, draft in
             if let draft {
                 draftRef = draft.ref
                 router.pendingReflection = nil
             }
         }
+        .sheet(isPresented: $showingNewGroup) { NewGroupSheet() }
     }
 
     // MARK: Header
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 12) {
-            if !group.members.isEmpty {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(HomeStrings.t(.communityHeader, lang, group.members.count))
-                        .font(.headline)
-                        .foregroundStyle(ValleyTheme.ink)
-                    if group.isGroupMultilingual {
-                        Text(languageLine)
-                            .font(.subheadline)
-                            .foregroundStyle(ValleyTheme.metaText)
+            VStack(alignment: .leading, spacing: 2) {
+                groupSwitcher
+                if !group.members.isEmpty {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(rosterLine)
+                        if group.isGroupMultilingual {
+                            Text(languageLine)
+                        }
                     }
+                    .font(.subheadline)
+                    .foregroundStyle(ValleyTheme.metaText)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(rosterAccessibilityLabel)
                 }
-                .fixedSize(horizontal: false, vertical: true)
-                .accessibilityElement(children: .combine)
-                .accessibilityAddTraits(.isHeader)
             }
+            .valleyAnimation(value: group.groupId)
 
             GroupProgressStrip(day: group.currentDay)
 
@@ -67,6 +75,86 @@ struct CommunityView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
+    /// The open group's name; tap it to switch group or start a new one.
+    private var groupSwitcher: some View {
+        Menu {
+            Section(GroupStrings.t(.yourGroups, lang)) {
+                ForEach(switchableGroups) { summary in
+                    Button {
+                        Task { await group.openGroup(summary.id) }
+                    } label: {
+                        if summary.id == group.groupId {
+                            Label(summary.name, systemImage: "checkmark")
+                        } else {
+                            Text(summary.name)
+                        }
+                        Text(GroupStrings.t(.peopleCount, lang, headCount(summary)))
+                    }
+                }
+            }
+            Button {
+                showingNewGroup = true
+            } label: {
+                Label(GroupStrings.t(.newGroup, lang), systemImage: "plus")
+            }
+            .accessibilityIdentifier("group.new")
+        } label: {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text(groupTitle)
+                    .font(.title3.weight(.semibold))
+                    .foregroundStyle(ValleyTheme.ink)
+                    .multilineTextAlignment(.leading)
+                Image(systemName: "chevron.down")
+                    .font(.footnote.weight(.bold))
+                    .foregroundStyle(ValleyTheme.metaText)
+                    .accessibilityHidden(true)
+            }
+            .contentShape(Rectangle())
+        }
+        .accessibilityIdentifier("group.switcher")
+        .accessibilityHint(GroupStrings.t(.switcherHint, lang))
+        .accessibilityAddTraits(.isHeader)
+    }
+
+    private var groupTitle: String {
+        group.groupName.isEmpty ? GroupStrings.t(.yourGroups, lang) : group.groupName
+    }
+
+    /// The reader's groups; just the open one while the list is still loading.
+    private var switchableGroups: [GroupSummary] {
+        guard group.groups.isEmpty else { return group.groups }
+        return [GroupSummary(id: group.groupId, name: groupTitle, canonicalPlanId: group.plan.id,
+                             createdBy: nil, memberCount: group.members.count)]
+    }
+
+    /// The open group's live roster count, else the count from the group list.
+    private func headCount(_ summary: GroupSummary) -> Int {
+        summary.id == group.groupId && !group.members.isEmpty ? group.members.count : summary.memberCount
+    }
+
+    /// Each country someone in the group lives in, first-seen order.
+    private var countries: [String] {
+        var seen: [String] = []
+        for code in group.members.compactMap(\.country) where !seen.contains(code) { seen.append(code) }
+        return seen
+    }
+
+    /// "5 people · 🇸🇬 🇲🇾 🇮🇳 🇵🇭"
+    private var rosterLine: String {
+        let people = GroupStrings.t(.peopleCount, lang, group.members.count)
+        let flags = countries.map { CountryFlag.emoji($0) }.filter { !$0.isEmpty }.joined(separator: " ")
+        return flags.isEmpty ? people : "\(people) · \(flags)"
+    }
+
+    /// VoiceOver reads country names, not "flag, flag, flag".
+    private var rosterAccessibilityLabel: String {
+        var parts = [GroupStrings.t(.peopleCount, lang, group.members.count)]
+        let names = countries.map { CountryFlag.name($0, in: lang) }
+        if !names.isEmpty { parts.append(names.joined(separator: ", ")) }
+        if group.isGroupMultilingual { parts.append(languageLine) }
+        return parts.joined(separator: ". ")
+    }
+
     /// Every language someone in the group reads, in a stable order, written in that language.
     private var languageLine: String {
         AppLang.allCases
@@ -76,10 +164,13 @@ struct CommunityView: View {
     }
 
     /// Pull to refresh never spins past the deadline; GroupStatusBanner in the feed reports failures.
+    /// Also re-reads the group list, in case a friend added us to a group.
     private func refreshGroup() async {
         let group = self.group
         _ = await withDeadline(VerseTiming.deadline) { () async -> Bool? in
+            async let groups: Void = group.loadGroups()
             await group.refresh()
+            await groups
             return true
         }
     }

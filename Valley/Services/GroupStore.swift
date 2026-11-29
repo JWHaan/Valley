@@ -2,12 +2,18 @@ import Foundation
 import Observation
 
 // OWNER: Kynaston (Lanes B + D).
-// Main-actor state for one group doing one canonical plan together.
+// Main-actor state for the open group doing one canonical plan together, plus the list of
+// groups the reader belongs to (switch with `openGroup(_:)`, start one with `createGroup`).
 // PlanDayView and GroupFeedView share a single instance via `.environment(...)`.
 
 @MainActor
 @Observable final class GroupStore {
-    let groupId: UUID
+    /// The open group. Change it with `openGroup(_:)`.
+    private(set) var groupId: UUID
+    /// Every group the current member is in, oldest first (`loadGroups()`).
+    private(set) var groups: [GroupSummary] = []
+    /// Everyone the current member can invite to a new group.
+    private(set) var friends: [Friend] = []
     /// The plan the group is reading now. Change it with `selectPlan(_:)`.
     private(set) var plan: CanonicalPlan
     private let backend: any GroupBackend
@@ -60,15 +66,22 @@ import Observation
     /// to `false`: translate first (bounded by `VerseTiming.deadline`), then insert.
     static let sendsBeforeTranslating = true
 
-    init(groupId: UUID = SeedIDs.group,
+    init(groupId: UUID? = nil,
          plan: CanonicalPlan? = nil,
          backend: any GroupBackend = GroupBackends.current) {
-        self.groupId = groupId
-        self.plan = plan ?? PlanCatalog.plan(id: UserDefaults.standard.string(forKey: Self.selectedPlanKey))
+        let defaults = UserDefaults.standard
+        let savedGroup = defaults.string(forKey: Self.selectedGroupKey).flatMap(UUID.init(uuidString:))
+        let openGroup = groupId ?? savedGroup ?? SeedIDs.group
+        self.groupId = openGroup
+        self.plan = plan ?? PlanCatalog.plan(id: defaults.string(forKey: Self.planKey(for: openGroup))
+                                                ?? defaults.string(forKey: Self.selectedPlanKey))
         self.backend = backend
     }
 
     private static let selectedPlanKey = "bridgeword.selectedPlanId"
+    private static let selectedGroupKey = "bridgeword.selectedGroupId"
+    /// Each group remembers the plan it was last reading.
+    private static func planKey(for groupId: UUID) -> String { "bridgeword.selectedPlanId.\(groupId.uuidString)" }
 
     /// Switch the plan the group reads. Progress and comments are kept per plan.
     func selectPlan(_ newPlan: CanonicalPlan) {
@@ -77,6 +90,113 @@ import Observation
         currentDay = 1
         latestCheckIn = nil
         UserDefaults.standard.set(newPlan.id, forKey: Self.selectedPlanKey)
+        UserDefaults.standard.set(newPlan.id, forKey: Self.planKey(for: groupId))
+    }
+
+    // MARK: Groups
+
+    /// The open group's row, once `loadGroups()` has run.
+    var currentGroup: GroupSummary? { groups.first { $0.id == groupId } }
+
+    /// The open group's name ("Tan Family Cell Group"); empty until the group list has loaded.
+    var groupName: String {
+        currentGroup?.name ?? (groupId == SeedIDs.group ? SeedPlanData.demoGroup.name : "")
+    }
+
+    /// Re-reads the current member's groups and the people they can invite. If the member isn't
+    /// in the open group (another persona was picked), opens the first group they are in.
+    func loadGroups() async {
+        guard let me = currentMemberId else { return }
+        let backend = self.backend
+        async let fetchedGroups = withDeadline(VerseTiming.deadline) { [backend] () async -> [GroupSummary]? in
+            try? await backend.fetchGroups(memberId: me)
+        }
+        async let fetchedFriends = withDeadline(VerseTiming.deadline) { [backend] () async -> [Friend]? in
+            try? await backend.fetchFriends()
+        }
+        let (newGroups, newFriends) = await (fetchedGroups, fetchedFriends)
+        guard me == currentMemberId else { return }   // the persona changed while we were fetching
+        if let newFriends, !newFriends.isEmpty { friends = newFriends }
+        guard let newGroups, !newGroups.isEmpty else { return }
+        groups = newGroups
+        if !newGroups.contains(where: { $0.id == groupId }) {
+            let fallback = newGroups.first { $0.id == SeedIDs.group } ?? newGroups[0]
+            await openGroup(fallback.id)
+        }
+    }
+
+    /// Opens another group: its own feed, people, prayers and realtime channel, and the plan it
+    /// was last reading. Check-ins belong to the reader, so they carry over.
+    func openGroup(_ id: UUID) async {
+        guard switchGroup(to: id) else { return }
+        await refresh()
+    }
+
+    /// Swaps in `id`'s (still empty) state and channel; false if it is already open.
+    /// The caller fetches it with `refresh()`.
+    private func switchGroup(to id: UUID) -> Bool {
+        guard id != groupId else { return false }
+        // Leave the old group's channel; a late join or failure from it is ignored (generation).
+        resubscribeTask?.cancel()
+        resubscribeTask = nil
+        subscription?.cancel()
+        subscription = nil
+        subscriptionGeneration += 1
+
+        groupId = id
+        UserDefaults.standard.set(id.uuidString, forKey: Self.selectedGroupKey)
+        let defaults = UserDefaults.standard
+        let planId = defaults.string(forKey: Self.planKey(for: id)) ?? currentGroup?.canonicalPlanId
+        if let planId { selectPlan(PlanCatalog.plan(id: planId)) }
+
+        // Keep only writes still in flight (or failed, for Retry); each carries its own group.
+        members = []
+        comments = comments.filter { pendingCommentIds.contains($0.id) || failedCommentIds.contains($0.id) }
+        progress = progress.filter { pendingProgressKeys.contains(Self.key($0)) }
+        latestCheckIn = nil
+        hasLoaded = false
+
+        if isStarted { ensureSubscribed() }
+        return true
+    }
+
+    /// Starts a group reading `plan` with the current member and `friendIds`, then opens it.
+    /// `id` should stay the same across retries of one attempt, so a retry can't make two groups.
+    /// Returns nil on success, or a message to show in the sheet.
+    func createGroup(id: UUID = UUID(), name: String, plan: CanonicalPlan, friendIds: [UUID]) async -> String? {
+        guard let me = currentMemberId else { return GroupBackendError.message(for: URLError(.userAuthenticationRequired)) }
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        var memberIds = [me]
+        for friend in friendIds where !memberIds.contains(friend) { memberIds.append(friend) }
+        let summary = GroupSummary(id: id, name: trimmed, canonicalPlanId: plan.id, createdBy: me,
+                                   memberCount: memberIds.count)
+        let backend = self.backend
+        let outcome: Result<Bool, any Error> = await withDeadline(VerseTiming.deadline) { [backend] in
+            do {
+                try await backend.createGroup(summary, memberIds: memberIds)
+                return Result<Bool, any Error>.success(true)
+            } catch {
+                return Result<Bool, any Error>.failure(error)
+            }
+        } ?? .failure(URLError(.timedOut))
+
+        switch outcome {
+        case .success:
+            if let index = groups.firstIndex(where: { $0.id == summary.id }) {
+                groups[index] = summary
+            } else {
+                groups.append(summary)
+            }
+            UserDefaults.standard.set(plan.id, forKey: Self.planKey(for: summary.id))
+            // Open it now and fetch in the background, so the sheet closes as soon as the
+            // group exists; the feed shows its loading state until the fetch lands.
+            if switchGroup(to: summary.id) { Task { await refresh() } }
+            return nil
+        case .failure(let error):
+            print("[BridgeWord] create group failed: \(error)")
+            return GroupBackendError.message(for: error)
+        }
     }
 
 
@@ -108,7 +228,8 @@ import Observation
     }
 
     func comments(forDay day: Int) -> [GroupComment] {
-        comments.filter { $0.planId == plan.id && $0.day == day }.sorted { $0.createdAt < $1.createdAt }
+        comments.filter { $0.groupId == groupId && $0.planId == plan.id && $0.day == day }
+            .sorted { $0.createdAt < $1.createdAt }
     }
 
     func isFailed(_ comment: GroupComment) -> Bool {
@@ -135,11 +256,15 @@ import Observation
         // Subscribe first so nothing that happens during the initial fetch is missed.
         ensureSubscribed()
         await refresh()
+        await loadGroups()
     }
 
     func setCurrentMember(_ id: UUID) {
+        let changed = currentMemberId != id
         currentMemberId = id
         latestCheckIn = nil
+        // Another persona may be in other groups (or not in this one).
+        if changed && isStarted { Task { await loadGroups() } }
         // A check-in that failed for another persona isn't this one's to retry.
         let othersFailed = failedCheckIns.filter { $0.value.memberId != id }
         if !othersFailed.isEmpty {
@@ -162,6 +287,7 @@ import Observation
         guard isStarted else { return }
         ensureSubscribed()
         await refresh()
+        await loadGroups()   // a friend may have added us to a group meanwhile
     }
 
     /// Re-fetches everything. A call made while a fetch is in flight waits for one more fetch
@@ -216,6 +342,12 @@ import Observation
                 return Result<GroupSnapshot, any Error>.failure(error)
             }
         } ?? .failure(URLError(.timedOut))
+
+        // Another group was opened while this fetch was out: drop it and fetch the new group.
+        guard groupId == self.groupId else {
+            refreshAgain = true
+            return
+        }
 
         switch outcome {
         case .success(let snapshot):
@@ -629,7 +761,8 @@ import Observation
         if pendingProgressKeys.contains(key) { echoedProgressKeys.insert(key) }
         // The server has it, so a check-in that reported an error went through after all.
         if failedCheckIns.removeValue(forKey: key) != nil { clearErrorIfSettled() }
-        if isNew, row.memberId != currentMemberId, row.planId == plan.id {
+        if isNew, row.memberId != currentMemberId, row.planId == plan.id,
+           members.contains(where: { $0.id == row.memberId }) {
             latestCheckIn = row
         }
     }

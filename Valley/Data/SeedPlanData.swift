@@ -127,10 +127,28 @@ enum SeedPlanData {
     // MARK: Offline demo group (used when Supabase isn't configured)
 
     static let demoMembers: [GroupMember] = [
-        GroupMember(id: SeedIDs.sarah, groupId: SeedIDs.group, name: "Sarah", primaryLang: .en, heartLang: nil),
-        GroupMember(id: SeedIDs.wei, groupId: SeedIDs.group, name: "Wei", primaryLang: .en, heartLang: .zhHans),
-        GroupMember(id: SeedIDs.ahMa, groupId: SeedIDs.group, name: "Ah Ma", primaryLang: .zhHans, heartLang: nil),
+        GroupMember(id: SeedIDs.sarah, groupId: SeedIDs.group, name: "Sarah", primaryLang: .en, heartLang: nil, country: "SG"),
+        GroupMember(id: SeedIDs.wei, groupId: SeedIDs.group, name: "Wei", primaryLang: .en, heartLang: .zhHans, country: "SG"),
+        GroupMember(id: SeedIDs.ahMa, groupId: SeedIDs.group, name: "Ah Ma", primaryLang: .zhHans, heartLang: nil, country: "SG"),
     ]
+
+    /// Everyone you can invite, mirroring supabase/migrations/20261129100000_groups_and_friends.sql.
+    static let demoFriends: [Friend] = demoMembers.map {
+        Friend(id: $0.id, name: $0.name, primaryLang: $0.primaryLang, heartLang: $0.heartLang, country: $0.country)
+    } + [
+        Friend(id: UUID(uuidString: "f1000000-0000-0000-0000-000000000001")!, name: "Aisyah", primaryLang: .ms, heartLang: nil, country: "MY"),
+        Friend(id: UUID(uuidString: "f1000000-0000-0000-0000-000000000002")!, name: "Priya", primaryLang: .ta, heartLang: .en, country: "IN"),
+        Friend(id: UUID(uuidString: "f1000000-0000-0000-0000-000000000003")!, name: "Joshua", primaryLang: .en, heartLang: nil, country: "PH"),
+        Friend(id: UUID(uuidString: "f1000000-0000-0000-0000-000000000004")!, name: "Li Na", primaryLang: .zhHans, heartLang: nil, country: "CN"),
+        Friend(id: UUID(uuidString: "f1000000-0000-0000-0000-000000000005")!, name: "Kavitha", primaryLang: .ta, heartLang: nil, country: "LK"),
+        Friend(id: UUID(uuidString: "f1000000-0000-0000-0000-000000000006")!, name: "Daniel", primaryLang: .en, heartLang: .zhHans, country: "MY"),
+        Friend(id: UUID(uuidString: "f1000000-0000-0000-0000-000000000007")!, name: "Hannah", primaryLang: .en, heartLang: nil, country: "AU"),
+        Friend(id: UUID(uuidString: "f1000000-0000-0000-0000-000000000008")!, name: "Nurul", primaryLang: .ms, heartLang: .en, country: "BN"),
+    ]
+
+    static let demoGroup = GroupSummary(id: SeedIDs.group, name: "Tan Family Cell Group",
+                                        canonicalPlanId: canonicalPlanId, createdBy: SeedIDs.wei,
+                                        memberCount: demoMembers.count)
 
     static let demoComments: [GroupComment] = [
         GroupComment(
