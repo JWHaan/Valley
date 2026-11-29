@@ -7,8 +7,10 @@ import SwiftUI
 // it). While it is set, the composer shows a removable "Reflecting on …" chip, focuses the text
 // field, and tags the post with that verse; it is cleared once the post is stored.
 // `header` scrolls with the feed as one page (Home > Community puts its group header there).
-// With `scrollsToLatestOnAppear` off, the page opens at the top and only your own new post
-// scrolls into view; someone else's realtime post never pulls you away from what you're reading.
+// With `scrollsToLatestOnAppear` off, the page opens at the top. Your own new post always
+// scrolls into view. Someone else's realtime post does too while you rest at the top (waiting on
+// Community) or are already near the newest posts; it never moves the page while your finger is
+// on it or while you're reading older reflections further up.
 
 struct GroupFeedView<Header: View>: View {
     @Environment(LanguageProfileStore.self) private var languages
@@ -21,7 +23,10 @@ struct GroupFeedView<Header: View>: View {
     @State private var draft = ""
     @State private var tagsVerse = true
     @State private var sendTrigger = 0
+    @State private var position = FeedPosition()
+    @State private var isTouching = false
     @FocusState private var isComposing: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var lang: AppLang { languages.profile.primary }
     private var me: UUID { languages.currentMemberId }
@@ -74,9 +79,25 @@ struct GroupFeedView<Header: View>: View {
                 .valleyAnimation(value: group.lastError)
             }
             .scrollDismissesKeyboard(.interactively)
-            .onChange(of: comments.last?.id) { _, lastId in
-                guard let lastId, scrollsToLatestOnAppear || comments.last?.authorId == me else { return }
-                withValleyAnimation { proxy.scrollTo(lastId, anchor: .bottom) }
+            .onScrollGeometryChange(for: FeedPosition.self, of: FeedPosition.init) { _, new in
+                position = new
+            }
+            .onScrollPhaseChange { _, phase in
+                isTouching = phase == .tracking || phase == .interacting || phase == .decelerating
+            }
+            .onChange(of: comments.last?.id) { oldId, lastId in
+                guard let lastId else { return }
+                let mine = comments.last?.authorId == me
+                // A real arrival: the previous latest is still listed (not a first load or a day switch).
+                let arrived = oldId.map { old in comments.contains { $0.id == old } } ?? false
+                let follows = arrived && !isTouching && position.followsNewPosts
+                guard scrollsToLatestOnAppear || mine || follows else { return }
+                // Under Reduce Motion the page jumps rather than gliding the whole feed past.
+                if reduceMotion {
+                    proxy.scrollTo(lastId, anchor: .bottom)
+                } else {
+                    withValleyAnimation { proxy.scrollTo(lastId, anchor: .bottom) }
+                }
             }
             .onAppear {
                 guard scrollsToLatestOnAppear, let lastId = comments.last?.id else { return }
@@ -217,6 +238,27 @@ extension GroupFeedView where Header == EmptyView {
     init(prefilledRef: Binding<PassageRef?> = .constant(nil)) {
         self.init(prefilledRef: prefilledRef, header: { EmptyView() })
     }
+}
+
+/// Where the reader is on the feed page; it changes only when one of the two flags flips.
+/// At the top means the page is resting where Community opens; near the bottom means the newest
+/// post is within about one row of the bottom edge.
+private struct FeedPosition: Equatable {
+    var atTop = true
+    var nearBottom = false
+
+    init() {}
+
+    init(_ geo: ScrollGeometry) {
+        let fromTop = geo.contentOffset.y + geo.contentInsets.top
+        let toBottom = geo.contentSize.height + geo.contentInsets.bottom
+            - (geo.contentOffset.y + geo.containerSize.height)
+        atTop = fromTop < 24
+        nearBottom = toBottom < 160
+    }
+
+    /// Someone else's new post may scroll the page here without pulling the reader away.
+    var followsNewPosts: Bool { atTop || nearBottom }
 }
 
 /// First load of the feed: a spinner from 0 s, "Still working…" from VerseTiming.slowAfter, and

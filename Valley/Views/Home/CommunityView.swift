@@ -5,7 +5,8 @@ import SwiftUI
 //
 // The header is GroupFeedView's `header`, so header, prayers and reflections scroll as one
 // page above the pinned composer (one ScrollView, nothing overlaps at any text size). The page
-// opens at the top; only your own new post scrolls the feed (GroupFeedView.scrollsToLatestOnAppear).
+// opens at the top. Your own new post scrolls the feed, and so does someone else's while you rest
+// at the top or near the newest posts (GroupFeedView.scrollsToLatestOnAppear, FeedPosition).
 
 struct CommunityView: View {
     @Environment(AppRouter.self) private var router
