@@ -177,10 +177,13 @@ row in Settings). Seed UUIDs in the SQL match `DemoPersona.swift`.
 | `Services/SupabaseService.swift`, `GroupStore.swift`, `TranslationService.swift` | Kynaston | backend protocol, live + offline, realtime |
 | `Views/PlanDayView.swift`, `GroupFeedView.swift`, `CommentRowView.swift`, `PlanStrings.swift` | Kynaston | UI strings follow the *profile* language |
 | `Views/Home/CommunityView.swift`, `Views/Group/NewGroupSheet.swift`, `GroupStrings.swift` | Evan | group switcher, "Start a group" |
+| `Views/DiscoverPlansView.swift`, `Data/PlanLibraryData.swift` | Kynaston | plans in every language (PR #10) |
+| `Views/Home/Home*Card.swift`, `HomeFlowLayout.swift` | Evan | the cards on Home → Today |
 
 ### Multiple plans ("Meet Jesus", 30 days)
 
-The Plan tab's top-right menu switches between plans in `PlanCatalog` (`Data/MeetJesusPlanData.swift`).
+Plans → Find plans → Group plans lists the plans in `PlanCatalog` (`Data/MeetJesusPlanData.swift`).
+Tapping Start on another plan asks first, then switches the open group to it.
 "Meet Jesus" reuses the outline (day titles and scripture) of The Chosen's YouVersion plan
 [77730](https://www.bible.com/reading-plans/77730) with credit in-app. The devotionals are our own
 en / 简体中文 / ms / தமிழ் text; don't paste The Chosen's devotional text in (copyrighted).
@@ -225,6 +228,30 @@ On a live project, `20261129100000_groups_and_friends.sql` does the following:
 
 Offline (`LocalDemoBackend`) you start with the Tan family group only. Groups you start offline
 last until the app quits.
+
+### Home, Plans and You
+
+- **Home → Today** shows the open group under today's reading:
+  - **Reading together**: who has read today, with a check per person.
+  - **Latest reflection**: the newest one, in your language, translated the same way as in Community.
+  - **This week**: seven plan days, with a check on each day you finished. Missed days are left blank.
+  Tapping either of the first two opens Community.
+- **Plans** puts the open group's plan on top, with a progress bar and a Continue button. Below it,
+  **Also reading** lists your other groups, and a **Start a group** card opens `NewGroupSheet`.
+- **You → Profile → Your groups** lists your groups. Tapping one opens it in Community, and
+  **New group** starts another.
+
+### Plans in every language (Kynaston, PR #10)
+
+In YouVersion, readers only see plans published in their own language. In Plans → Find plans,
+language chips (My languages, All languages, then each language) let anyone browse plans written
+in any language. A plan written in another language opens a preview first. A switch flips the
+title, description and Day 1 between the original and the translation, and **Read in …** opens
+the whole plan translated (`TranslatedPlanView`). The library (`Data/PlanLibraryData.swift`)
+adds four 3-day plans, each written in one language only (English, 简体中文, Bahasa Melayu,
+தமிழ்). They were written for this demo, so the Chinese, Malay and Tamil still need a native
+speaker's review. Apple's on-device translator has no Tamil, so a Tamil plan translates only
+while the `translate` function's laptop model is up.
 
 ### Plan overview + step-by-step reader (`Valley/PlanReader/`)
 
