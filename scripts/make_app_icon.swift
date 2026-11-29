@@ -3,12 +3,16 @@
 //   swift scripts/make_app_icon.swift <out-dir>
 //
 // Writes three files into <out-dir>:
-//   ValleyIcon.png         universal (light) icon, opaque
+//   ValleyIcon.png         universal (light) icon, opaque, cream sky
 //   ValleyIcon-dark.png    dark appearance, opaque, dark sky
 //   ValleyIcon-tinted.png  tinted appearance, grayscale artwork on transparent
 //
-// The artwork is a valley: two soft overlapping hills form a V, a light path runs up into it, and
-// a small sun (Valley accent #DB3C48) sits in the gap. No text, no book or bookmark motif.
+// The artwork is dawn over a valley, seen from across it: a large sun (Valley accent #DB3C48) half
+// risen behind a far sage ridge, with a deep green near ridge in front. The skyline is the far
+// ridge's crest alone, one smooth curve rising to the right, and the sun sits on that slope, right of
+// centre. Four shapes, each a clear step in value, so it still reads at 40 px.
+// No text, no book, no rays (a rayed red sun echoes the Rising Sun flag), and no V, gap or pair of
+// mounds in the silhouette (at icon size those read as something else).
 // Re-run after changing anything below. The output is deterministic.
 
 import CoreGraphics
@@ -49,13 +53,17 @@ struct Palette {
     /// Nil = transparent background (tinted variant).
     let skyTop: RGBA?
     let skyBottom: RGBA?
-    let sun: RGBA
-    let glow: RGBA
-    let backHill: RGBA
-    let backHillShade: RGBA
-    let frontHill: RGBA
-    let frontHillShade: RGBA
-    let path: RGBA
+    /// Halo around the sun; `reach` is its outer edge as a multiple of the sun's radius.
+    /// Nil in the tinted variant, where a soft halo would only show as a grey smudge.
+    let glow: (color: RGBA, reach: CGFloat)?
+    let sunTop: RGBA
+    let sunBottom: RGBA
+    /// Each ridge goes from its crest colour along the top edge to its floor colour lower down.
+    /// The far ridge is paler at the floor, like morning mist, so the near ridge stands clear of it.
+    let farRidgeCrest: RGBA
+    let farRidgeFloor: RGBA
+    let nearRidgeCrest: RGBA
+    let nearRidgeFloor: RGBA
     let opaque: Bool
 }
 
@@ -64,99 +72,80 @@ let accent: UInt32 = 0xDB3C48
 let light = Palette(
     skyTop: RGBA(hex: 0xFAF4EB),
     skyBottom: RGBA(hex: 0xF2E3D0),
-    sun: RGBA(hex: accent),
-    glow: RGBA(hex: accent, alpha: 0.20),
-    backHill: RGBA(hex: 0x3F8F7F),
-    backHillShade: RGBA(hex: 0x2F7768),
-    frontHill: RGBA(hex: 0x1F5C51),
-    frontHillShade: RGBA(hex: 0x16473F),
-    path: RGBA(hex: 0xF7ECDD),
+    glow: (RGBA(hex: accent, alpha: 0.14), 1.9),
+    sunTop: RGBA(hex: 0xE24B57),
+    sunBottom: RGBA(hex: 0xCD3340),
+    farRidgeCrest: RGBA(hex: 0x93BCAB),
+    farRidgeFloor: RGBA(hex: 0xBCD7C9),
+    nearRidgeCrest: RGBA(hex: 0x1F5C51),
+    nearRidgeFloor: RGBA(hex: 0x184A42),
     opaque: true
 )
 
 let dark = Palette(
-    skyTop: RGBA(hex: 0x0D171C),
-    skyBottom: RGBA(hex: 0x1C2E33),
-    sun: RGBA(hex: accent),
-    glow: RGBA(hex: accent, alpha: 0.28),
-    backHill: RGBA(hex: 0x3A8273),
-    backHillShade: RGBA(hex: 0x2B6A5D),
-    frontHill: RGBA(hex: 0x24635A),
-    frontHillShade: RGBA(hex: 0x1A4D45),
-    path: RGBA(hex: 0xE6D8C6, alpha: 0.92),
+    skyTop: RGBA(hex: 0x0B1317),
+    skyBottom: RGBA(hex: 0x1C2D32),
+    glow: (RGBA(hex: accent, alpha: 0.30), 2.0),
+    sunTop: RGBA(hex: 0xE8545F),
+    sunBottom: RGBA(hex: 0xD03844),
+    farRidgeCrest: RGBA(hex: 0x2F665B),
+    farRidgeFloor: RGBA(hex: 0x3C7769),
+    nearRidgeCrest: RGBA(hex: 0x173F38),
+    nearRidgeFloor: RGBA(hex: 0x10302A),
     opaque: true
 )
 
+/// The system colours a tinted icon by brightness, so the three shapes are three flat greys:
+/// the sun brightest, then the far ridge, then the near ridge.
 let tinted = Palette(
     skyTop: nil,
     skyBottom: nil,
-    sun: RGBA(gray: 1.0),
-    glow: RGBA(gray: 1.0, alpha: 0.22),
-    backHill: RGBA(gray: 0.50),
-    backHillShade: RGBA(gray: 0.44),
-    frontHill: RGBA(gray: 0.72),
-    frontHillShade: RGBA(gray: 0.64),
-    path: RGBA(gray: 0.96),
+    glow: nil,
+    sunTop: RGBA(gray: 1.0),
+    sunBottom: RGBA(gray: 1.0),
+    farRidgeCrest: RGBA(gray: 0.60),
+    farRidgeFloor: RGBA(gray: 0.60),
+    nearRidgeCrest: RGBA(gray: 0.30),
+    nearRidgeFloor: RGBA(gray: 0.30),
     opaque: false
 )
 
 // MARK: Geometry (CoreGraphics origin is bottom-left)
 
-let sunCenter = CGPoint(x: 512, y: 462)
-let sunRadius: CGFloat = 104
+let sunCenter = CGPoint(x: 626, y: 610)
+let sunRadius: CGFloat = 262
 
-/// The valley floor: where the two slopes meet, running from the gap (top) to the viewer (bottom).
-/// Both hills share this edge and the path is drawn along it, so there is no visible seam.
-let floorTop = CGPoint(x: 512, y: 300)
-let floorControl1 = CGPoint(x: 548, y: 214)
-let floorControl2 = CGPoint(x: 410, y: 80)
-let floorBottom = CGPoint(x: 548, y: -150)
-
-func floorPoint(_ t: CGFloat) -> CGPoint {
-    let u = 1 - t
-    let a = u * u * u, b = 3 * u * u * t, c = 3 * u * t * t, d = t * t * t
-    return CGPoint(x: a * floorTop.x + b * floorControl1.x + c * floorControl2.x + d * floorBottom.x,
-                   y: a * floorTop.y + b * floorControl1.y + c * floorControl2.y + d * floorBottom.y)
+/// A ridge's crest: one cubic Bezier that starts and ends just past the left and right edges.
+struct Crest {
+    let start: CGPoint, control1: CGPoint, control2: CGPoint, end: CGPoint
 }
 
-/// Right-hand hill, behind: a soft shoulder from the right edge falling into the valley floor.
-func backHillPath() -> CGPath {
+/// Far ridge: the whole skyline, rising gently from left to right and crossing the sun's lower half.
+let farCrest = Crest(start: CGPoint(x: -40, y: 424), control1: CGPoint(x: 330, y: 420),
+                     control2: CGPoint(x: 620, y: 662), end: CGPoint(x: 1064, y: 650))
+
+/// Near ridge: low and in front, falling away to the right. It stays well below the skyline.
+let nearCrest = Crest(start: CGPoint(x: -40, y: 360), control1: CGPoint(x: 300, y: 384),
+                      control2: CGPoint(x: 640, y: 214), end: CGPoint(x: 1064, y: 222))
+
+/// Heights each ridge's gradient runs between: floor colour at `low`, crest colour at `high`.
+let farShade = (low: CGFloat(312), high: CGFloat(650))
+let nearShade = (low: CGFloat(0), high: CGFloat(372))
+
+/// A ridge as a closed shape: along the crest, then straight down past the bottom edge.
+func ridgePath(_ crest: Crest) -> CGPath {
     let p = CGMutablePath()
-    p.move(to: CGPoint(x: 1024, y: -150))
-    p.addLine(to: CGPoint(x: 1024, y: 742))
-    p.addCurve(to: floorTop, control1: CGPoint(x: 772, y: 730), control2: CGPoint(x: 616, y: 436))
-    p.addCurve(to: floorBottom, control1: floorControl1, control2: floorControl2)
+    p.move(to: CGPoint(x: crest.start.x, y: -60))
+    p.addLine(to: crest.start)
+    p.addCurve(to: crest.end, control1: crest.control1, control2: crest.control2)
+    p.addLine(to: CGPoint(x: crest.end.x, y: -60))
     p.closeSubpath()
     return p
 }
 
-/// Left-hand hill, in front: a lower shoulder from the left edge falling into the valley floor.
-func frontHillPath() -> CGPath {
-    let p = CGMutablePath()
-    p.move(to: CGPoint(x: 0, y: -150))
-    p.addLine(to: CGPoint(x: 0, y: 676))
-    p.addCurve(to: floorTop, control1: CGPoint(x: 262, y: 664), control2: CGPoint(x: 404, y: 420))
-    p.addCurve(to: floorBottom, control1: floorControl1, control2: floorControl2)
-    p.closeSubpath()
-    return p
-}
-
-/// The path: a tapered stroke along the valley floor, a few pixels wide at the gap and wide at
-/// the bottom edge (nearest the viewer). Drawn as overlapping discs so the taper is smooth.
-func drawPath(_ ctx: CGContext, color: CGColor) {
-    ctx.saveGState()
-    ctx.setFillColor(color)
-    let steps = 600
-    let path = CGMutablePath()
-    for i in 12...steps {   // starts just below the gap, so the path never touches the sky
-        let t = CGFloat(i) / CGFloat(steps)
-        let point = floorPoint(t)
-        let radius = 3 + 120 * pow(t, 1.6)
-        path.addEllipse(in: CGRect(x: point.x - radius, y: point.y - radius, width: radius * 2, height: radius * 2))
-    }
-    ctx.addPath(path)
-    ctx.fillPath(using: .winding)
-    ctx.restoreGState()
+func sunPath() -> CGPath {
+    CGPath(ellipseIn: CGRect(x: sunCenter.x - sunRadius, y: sunCenter.y - sunRadius,
+                             width: sunRadius * 2, height: sunRadius * 2), transform: nil)
 }
 
 // MARK: Drawing
@@ -197,23 +186,23 @@ func draw(_ palette: Palette) -> CGImage? {
         ctx.clear(canvas)
     }
 
-    // Sun glow, then sun
-    if let glow = CGGradient(colorsSpace: space,
-                             colors: [palette.glow.cg(space), palette.glow.with(alpha: 0).cg(space)] as CFArray,
-                             locations: [0, 1]) {
-        ctx.drawRadialGradient(glow, startCenter: sunCenter, startRadius: sunRadius * 0.9,
-                               endCenter: sunCenter, endRadius: sunRadius * 2.5, options: [])
+    // Glow, filled in under the sun as well, so the sun's antialiased edge sits on the glow, not the sky
+    if let glow = palette.glow,
+       let gradient = CGGradient(colorsSpace: space,
+                                 colors: [glow.color.cg(space), glow.color.with(alpha: 0).cg(space)] as CFArray,
+                                 locations: [0, 1]) {
+        ctx.drawRadialGradient(gradient, startCenter: sunCenter, startRadius: sunRadius * 0.92,
+                               endCenter: sunCenter, endRadius: sunRadius * glow.reach,
+                               options: [.drawsBeforeStartLocation])
     }
-    ctx.setFillColor(palette.sun.cg(space))
-    ctx.fillEllipse(in: CGRect(x: sunCenter.x - sunRadius, y: sunCenter.y - sunRadius,
-                               width: sunRadius * 2, height: sunRadius * 2))
 
-    // Hills: back (right) first, then front (left), each lit from above
-    fill(ctx, backHillPath(), top: palette.backHill, bottom: palette.backHillShade, from: 0, to: 742, space: space)
-    fill(ctx, frontHillPath(), top: palette.frontHill, bottom: palette.frontHillShade, from: 0, to: 676, space: space)
-
-    // Path along the valley floor
-    drawPath(ctx, color: palette.path.cg(space))
+    // Sun, then the far ridge across its lower half, then the near ridge in front
+    fill(ctx, sunPath(), top: palette.sunTop, bottom: palette.sunBottom,
+         from: sunCenter.y - sunRadius, to: sunCenter.y + sunRadius, space: space)
+    fill(ctx, ridgePath(farCrest), top: palette.farRidgeCrest, bottom: palette.farRidgeFloor,
+         from: farShade.low, to: farShade.high, space: space)
+    fill(ctx, ridgePath(nearCrest), top: palette.nearRidgeCrest, bottom: palette.nearRidgeFloor,
+         from: nearShade.low, to: nearShade.high, space: space)
 
     return ctx.makeImage()
 }

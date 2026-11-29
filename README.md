@@ -79,7 +79,8 @@ Valley/                App source — folder-synced, drop files in and they buil
     DemoPersonaSheet.swift Hidden persona switcher + shake detection
     Reader/                Verse action sheet, other-language pane, study aid, Compare, side by side
     Home/, Discover/, Plans/, You/  Tab screens (You > Profile > Languages is where languages change)
-    Group/, Library/       Community, group prayers; highlights, saves, notes, prayers, Listen, streak
+    Group/                 Community pieces: "Start a group" sheet, group prayers, progress strip, verse sheet
+    Library/               Highlights, saves, notes, prayers, Listen, streak
     Debug/ProbeView.swift  On-device probes (DEBUG only), see scripts/experiments/README.md
   Services/, Data/       (Jiawei / Kynaston) BibleService, SupabaseService, seed plan data
   NavigateView.swift   Examples: driving the reader programmatically
@@ -87,8 +88,22 @@ Valley/                App source — folder-synced, drop files in and they buil
   CardView.swift       Bible text in a card layout
   ProfileView.swift    YouVersion sign-in flow
   Localizable.xcstrings  SDK sample strings only; Valley's own UI strings are Swift *Strings enums (en, zh-Hans, ms, ta)
+  Assets.xcassets/     App icon (light, dark and tinted PNGs) and accent colour
 AppKey.sample.swift    Template for the key file — copy it into Valley/
+scripts/               make_app_icon.swift (draws the app icon), local-llm/ (translation tunnel), experiments/
 ```
+
+**App icon.** Dawn over a valley: a red sun (the accent, `#DB3C48`) half risen behind a far sage
+ridge, with a deep green ridge in front, on a cream sky (a dark sky in dark mode; grey on clear in
+tinted mode). It is drawn in code, so to change it edit `scripts/make_app_icon.swift` and run, from
+this folder:
+
+```bash
+swift scripts/make_app_icon.swift Valley/Assets.xcassets/AppIcon.appiconset
+```
+
+It rewrites `ValleyIcon.png`, `ValleyIcon-dark.png` and `ValleyIcon-tinted.png` (1024 px each); the
+output is the same every run.
 
 ## Contributing upstream sample code
 
@@ -115,8 +130,13 @@ with live group check-ins and auto-translated reflections.
 
 It works **offline out of the box** (in-memory `LocalDemoBackend`, no translation). To go live:
 
-1. **Supabase project** → SQL Editor → run `supabase/migrations/20261128000000_bridgeword.sql`
-   (tables, open demo RLS, Realtime, seed group "Tan Family Cell Group" + Sarah / Wei / Ah Ma).
+1. **Supabase project** → SQL Editor → run each file in `supabase/migrations/`, oldest first:
+   - `20261128000000_bridgeword.sql`: tables, open demo RLS, Realtime, seed group
+     "Tan Family Cell Group" + Sarah / Wei / Ah Ma
+   - `20261128120000_multi_plan.sql`: progress and comments kept per plan
+   - `20261128200000_personal_library.sql`: highlights, saved verses, notes and prayers
+   - `20261129100000_groups_and_friends.sql`: one person in many groups, eight seeded friends
+     and a second group (see *Groups and friends* below)
 2. **Edge Function** (needs the Supabase CLI):
    ```bash
    supabase functions deploy translate --no-verify-jwt
@@ -156,6 +176,7 @@ row in Settings). Seed UUIDs in the SQL match `DemoPersona.swift`.
 | `Models/CanonicalPlan.swift`, `Data/SeedPlanData.swift` | Kynaston | plan + Supabase row models, fixed seed UUIDs |
 | `Services/SupabaseService.swift`, `GroupStore.swift`, `TranslationService.swift` | Kynaston | backend protocol, live + offline, realtime |
 | `Views/PlanDayView.swift`, `GroupFeedView.swift`, `CommentRowView.swift`, `PlanStrings.swift` | Kynaston | UI strings follow the *profile* language |
+| `Views/Home/CommunityView.swift`, `Views/Group/NewGroupSheet.swift`, `GroupStrings.swift` | Evan | group switcher, "Start a group" |
 
 ### Multiple plans ("Meet Jesus", 30 days)
 
@@ -165,6 +186,45 @@ The Plan tab's top-right menu switches between plans in `PlanCatalog` (`Data/Mee
 en / 简体中文 / ms / தமிழ் text; don't paste The Chosen's devotional text in (copyrighted).
 Progress and comments are per plan: on a live Supabase project, run
 `supabase/migrations/20261128120000_multi_plan.sql` after the base migration.
+
+### Groups and friends (start a group, read a plan together)
+
+Anyone can start a group. On Home → Community, the group name at the top is a menu. It lists your
+groups with a head count, and **New group** opens `NewGroupSheet` (`Views/Group/`): name the group,
+pick the plan to read together ("I Have a New Name", 7 days, or "Meet Jesus", 30 days) and invite
+friends. The new group opens straight away. Each group keeps its own plan, so switching groups
+opens that group's plan at today's day (every group shares the demo start date in `GroupRhythm`).
+
+Under the name, the header shows the head count and a flag for each country in the group
+("5 people · 🇸🇬 🇲🇾 🇮🇳 🇵🇭"). VoiceOver reads the country names instead of the flags. When the
+members read in more than one language, the header lists those languages too. Everyone reads in
+their own language, and reflections are translated for the whole group.
+
+The friends you can invite are seeded, from seven countries:
+
+| Friend | Country | Reads in |
+|---|---|---|
+| Aisyah | Malaysia | Bahasa Melayu |
+| Priya | India | தமிழ் + English |
+| Joshua | the Philippines | English |
+| Li Na | China | 简体中文 |
+| Kavitha | Sri Lanka | தமிழ் |
+| Daniel | Malaysia | English + 简体中文 |
+| Hannah | Australia | English |
+| Nurul | Brunei | Bahasa Melayu + English |
+
+The Tan family (Sarah, Wei, Ah Ma) are in Singapore.
+
+On a live project, `20261129100000_groups_and_friends.sql` does the following:
+- moves membership into `group_members`, so one person can be in many groups (`members.group_id`
+  stays as the first group, for older builds)
+- adds `members.country` and `groups.created_by`
+- reads each group's people through the `group_roster` view
+- seeds a second group, "Friends Across Borders" ("Meet Jesus"; Wei, Sarah, Aisyah, Priya and
+  Joshua), so the switcher has somewhere to go
+
+Offline (`LocalDemoBackend`) you start with the Tan family group only. Groups you start offline
+last until the app quits.
 
 ### Plan overview + step-by-step reader (`Valley/PlanReader/`)
 
@@ -194,7 +254,8 @@ is pasted in the EVIDENCE appendix. Anything that did not run reads "not measure
 `scripts/experiments/README.md`.
 
 In short, what is simulated or limited:
-- the personas and their group are seeded
+- the personas, the eight friends and the first two groups are seeded
+- there are no accounts, so an invited friend joins a new group straight away; there is no invite to accept
 - the database rules, including the personal-library tables, are an open demo policy
 - translation runs on a laptop-hosted model reached over a tunnel through the `translate` Edge Function
 - reflections that quote Scripture are machine-translated like any other reflection
