@@ -86,7 +86,7 @@ Valley/                App source — folder-synced, drop files in and they buil
   Votd*.swift          Verse of the Day views
   CardView.swift       Bible text in a card layout
   ProfileView.swift    YouVersion sign-in flow
-  Localizable.xcstrings  UI strings (en, de, es-MX, fr, ar)
+  Localizable.xcstrings  SDK sample strings only; Valley's own UI strings are Swift *Strings enums (en, zh-Hans, ms, ta)
 AppKey.sample.swift    Template for the key file — copy it into Valley/
 ```
 
@@ -170,8 +170,10 @@ Progress and comments are per plan: on a live Supabase project, run
 
 Tap the plan title on the Plan tab. `PlanDetailView` (hero, progress, Start/Read Today, day list) →
 `DailyReaderView` (Devotional → each Scripture passage → Talk It Over, floating Prev / Complete / Next bar).
-The pill at the top right turns on bilingual reading (inline translation or side by side, in the reader's other
-language). It appears only for readers with two languages in their profile, and the mode is remembered per member.
+The "Read this plan in" button at the top right (`PlanTranslateMenu`) lists every language the day can be read in,
+marked Original or Translated, and switches the whole day, with Scripture from the licensed version where there is one.
+It appears for readers with two languages in their profile, or on a plan not written in the reader's language, and the
+choice is remembered per member across relaunches. A machine-translated day says "Translated by machine from … · View original".
 Finishing a day checks you in for the group. Schema: `ReadingPlanModels.swift` (all text is `LocalizedText`
 keyed by BCP-47 tag; scripture is references only, with verse text fetched live via the SDK). Rich Days 1–3
 content lives in `meet-jesus-days-1-3.json`; other days are adapted from `PlanCatalog`.
@@ -181,13 +183,15 @@ content lives in `meet-jesus-days-1-3.json`; other days are adapted from `PlanCa
 Written for judges and teammates. Sarah, Wei and Ah Ma are illustrative personas, not research participants.
 
 - [docs/PITCH.md](docs/PITCH.md): the 3-minute two-phone demo script, six slides, the backup plan and the rubric map
-- [docs/DESIGN_RATIONALE.md](docs/DESIGN_RATIONALE.md): same shell, four seams; licensed first; the labelled study aid; what we cut and why
+- [docs/DESIGN_RATIONALE.md](docs/DESIGN_RATIONALE.md): same shell, four seams; licensed first; the labelled study aid; design and motion; elders and accessibility; the shared plan; what we cut and why
 - [docs/EXPERIMENT.md](docs/EXPERIMENT.md): the question, hypotheses H1–H7 with thresholds set in advance, method, and what to validate next
 - [docs/EVIDENCE.md](docs/EVIDENCE.md): probe results with N, device, network and date; what is simulated; limits; the venue feedback log
 
-Every number in these docs is a placeholder until task T1 fills it from the probe output
-(`Documents/probes-*.json` on the phone, `scripts/experiments/out/*.csv` on the laptop). Anything
-still unfilled at pitch time reads "not measured". How to run the probes: `scripts/experiments/README.md`.
+Task T1 has run once, as an overnight rehearsal (demo iPhone 15 on 5G and the laptop on home Wi-Fi, 29 Nov 2026
+around 07:26 SGT). Its numbers are rehearsal numbers, not venue numbers, and T1 must be re-run on the venue network
+before the pitch. The raw output (`Documents/probes-*.json` on the phone, `scripts/experiments/out/*.csv` on the laptop)
+is pasted in the EVIDENCE appendix. Anything that did not run reads "not measured". How to run the probes:
+`scripts/experiments/README.md`.
 
 In short, what is simulated or limited:
 - the personas and their group are seeded
