@@ -264,6 +264,8 @@ enum BookNames {
         "JER": [.en: "Jeremiah", .zhHans: "耶利米书", .ms: "Yeremia", .ta: "எரேமியா"],
         "ZEP": [.en: "Zephaniah", .zhHans: "西番雅书", .ms: "Zefanya", .ta: "செப்பனியா"],
         "MAL": [.en: "Malachi", .zhHans: "玛拉基书", .ms: "Maleakhi", .ta: "மல்கியா"],
+        "1TH": [.en: "1 Thessalonians", .zhHans: "帖撒罗尼迦前书", .ms: "1 Tesalonika", .ta: "1 தெசலோனிக்கேயர்"],
+        "LAM": [.en: "Lamentations", .zhHans: "耶利米哀歌", .ms: "Ratapan", .ta: "புலம்பல்"],
         "PHP": [.en: "Philippians", .zhHans: "腓立比书", .ms: "Filipi", .ta: "பிலிப்பியர்"],
         "2TI": [.en: "2 Timothy", .zhHans: "提摩太后书", .ms: "2 Timotius", .ta: "2 தீமோத்தேயு"],
     ]
